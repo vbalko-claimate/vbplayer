@@ -1,0 +1,24 @@
+[versions]
+agp = "9.5.3"
+kotlin = "2.5.0"
+coroutines = "1.11.0"
+composeBom = "2026.12.00"
+tvMaterial = "1.1.0"
+activity = "1.13.1"
+compileSdk = "37"
+compileSdkMinor = "2"
+targetSdk = "36"
+minSdk = "26"
+
+[libraries]
+coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
+compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
+compose-foundation = { module = "androidx.compose.foundation:foundation" }
+tv-material = { module = "androidx.tv:tv-material", version.ref = "tvMaterial" }
+activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+android-library = { id = "com.android.library", version.ref = "agp" }
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

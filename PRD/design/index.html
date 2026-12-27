@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VBPlayer na televizi</title>
+<meta name="claude:search" content="Návrh rozhraní aplikace VBPlayer pro Google TV ovládané dálkovým ovladačem. Obsahuje klikatelný prototyp s televizí a ovladačem, odůvodněný návrh UI, designovou příručku a kontrakt mezi rozhraním a backendem v Kotlinu. Tmavá stránka s oranžovými pásy.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..800&family=Geist+Mono&display=swap"><link rel="stylesheet" href="prototype/proto.css"><link rel="stylesheet" href="prototype/shell.css"><link rel="stylesheet" href="page.css"></head><body>
+<header class="band"><div class="w"><h1>VBPlayer na televizi</h1><p>Návrh ovládání dálkovým ovladačem. Prototyp je živý: klikněte na televizi a použijte šipky, nebo mačkejte ovladač.</p><div data-proto></div><p class="note">Tituly, popisy a hodnocení v prototypu jsou vymyšlené. QR kód je jen kresba a video nahrazuje obrázek.</p></div></header>
+<nav class="scroll"><a href="#navrh">Návrh</a><a href="#prirucka">Příručka</a><a href="#kontrakt">Kontrakt</a></nav>
+<main><section aria-labelledby="navrh"><div class="band head"><div class="w"><h2 id="navrh">Návrh rozhraní</h2><p>Co změnit, proč a kolik stisků to ušetří.</p><div class="scroll toc"><a href="#navrh-co-dnes-na-ovladaci-nejvic-boli">Co dnes na ovladači nejvíc bolí</a><a href="#navrh-sest-zasad-ze-kterych-plyne-zbytek">Šest zásad, ze kterých plyne zbytek</a><a href="#navrh-kolik-stisku-to-usetri">Kolik stisků to ušetří</a><a href="#navrh-obrazovky">Obrazovky</a><a href="#navrh-co-jsem-zvazoval-a-zamitl">Co jsem zvažoval a zamítl</a><a href="#navrh-poradi-praci">Pořadí prací</a><a href="#navrh-co-jeste-nevime">Co ještě nevíme</a><a href="#navrh-zdroje">Zdroje</a></div></div></div><div class="band"><div class="w doc"><p>Výchozím bodem je appka OpenSosacTV, ze které VBPlayer přebírá rozložení. Má dobrý základ: lištu vlevo, řady s velkým náhledem a čistý vzhled. Neměnil bych značku ani rozložení. Měnil bych <b>chování</b>: kam jde fokus, co dělá Zpět, jak se posouvá video a co se stane, když něco vypadne.</p>
+<p>Vycházím z větve <code>main</code>, revize <code>533f92e</code>. Současný stav jsem posuzoval čtením kódu, appku jsem na televizi nespouštěl.</p>
+<h2 id="navrh-co-dnes-na-ovladaci-nejvic-boli">Co dnes na ovladači nejvíc bolí</h2>
+<p>Seřazeno podle dopadu na diváka. Prvních pět bych opravil i bez zbytku návrhu.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Problém</th><th>Co se děje</th><th>Kde</th></tr></thead><tbody><tr><td data-l="Problém">Posun videa funguje jen napoprvé</td><td data-l="Co se děje">První šipka posune o 10 s a zobrazí ovládání. Tím fokus skočí na tlačítko Přehrát, takže druhá šipka už jen přejde na vedlejší tlačítko. Na časovou osu se dostat nedá vůbec.</td><td data-l="Kde"><a href="https://github.com/oondraa/OpenSosacTV/blob/533f92e4034f98f3bbba7c6049b93221c5e48020/android/app/src/main/java/io/github/oondraa/opensosactv/ui/Player.kt#L267">Player.kt:267</a>, <a href="https://github.com/oondraa/OpenSosacTV/blob/533f92e4034f98f3bbba7c6049b93221c5e48020/android/app/src/main/java/io/github/oondraa/opensosactv/ui/Player.kt#L215">215</a></td></tr><tr><td data-l="Problém">Bez internetu je Domů prázdné</td><td data-l="Co se děje">Chyby se mění na prázdné seznamy a prázdné řady se zahodí. Divák uvidí černou plochu s lištou, bez vysvětlení a bez tlačítka.</td><td data-l="Kde"><a href="https://github.com/oondraa/OpenSosacTV/blob/533f92e4034f98f3bbba7c6049b93221c5e48020/android/app/src/main/java/io/github/oondraa/opensosactv/data/Repo.kt#L173">Repo.kt:173</a>, <a href="https://github.com/oondraa/OpenSosacTV/blob/533f92e4034f98f3bbba7c6049b93221c5e48020/android/app/src/main/java/io/github/oondraa/opensosactv/data/Repo.kt#L278">278</a></td></tr><tr><td data-l="Problém">Výpadek vypadá jako „nic tu není“</td><td data-l="Co se děje">Hledání při chybě sítě napíše „Nic nenalezeno“, Můj seznam „Zatím tu nic není“.</td><td data-l="Kde"><a href="https://github.com/oondraa/OpenSosacTV/blob/533f92e4034f98f3bbba7c6049b93221c5e48020/android/app/src/main/java/io/github/oondraa/opensosactv/ui/Lists.kt#L214">Lists.kt:214</a>, <a href="https://github.com/oondraa/OpenSosacTV/blob/533f92e4034f98f3bbba7c6049b93221c5e48020/android/app/src/main/java/io/github/oondraa/opensosactv/ui/Lists.kt#L326">326</a></td></tr><tr><td data-l="Problém">Video hraje dál po stisku Domů</td><td data-l="Co se děje">Přehrávač nereaguje na odchod z aplikace. Google požaduje, aby se video pozastavilo (TV-NP).</td><td data-l="Kde"><a href="https://github.com/oondraa/OpenSosacTV/blob/533f92e4034f98f3bbba7c6049b93221c5e48020/android/app/src/main/java/io/github/oondraa/opensosactv/ui/Player.kt#L184">Player.kt:184</a></td></tr><tr><td data-l="Problém">Heslo se píše ovladačem</td><td data-l="Co se děje">Kodi verze už přihlášení telefonem má, Android TV ne.</td><td data-l="Kde"><a href="https://github.com/oondraa/OpenSosacTV/blob/533f92e4034f98f3bbba7c6049b93221c5e48020/android/app/src/main/java/io/github/oondraa/opensosactv/ui/Profile.kt#L83">Profile.kt:83</a></td></tr><tr><td data-l="Problém">Písmo je malé a málo kontrastní</td><td data-l="Co se děje">Texty mají 10 až 13 sp. Nejslabší šedá má kontrast jen 3,1 : 1, minimum pro běžný text je 4,5 : 1.</td><td data-l="Kde"><a href="https://github.com/oondraa/OpenSosacTV/blob/533f92e4034f98f3bbba7c6049b93221c5e48020/android/app/src/main/java/io/github/oondraa/opensosactv/ui/Theme.kt#L46">Theme.kt:46</a>, <a href="https://github.com/oondraa/OpenSosacTV/blob/533f92e4034f98f3bbba7c6049b93221c5e48020/android/app/src/main/java/io/github/oondraa/opensosactv/ui/Theme.kt#L21">21</a></td></tr><tr><td data-l="Problém">V mřížce není vidět, co je vybrané</td><td data-l="Co se děje">Jakmile se načte plakát, překryje název. Fokus nic dalšího neukáže.</td><td data-l="Kde"><a href="https://github.com/oondraa/OpenSosacTV/blob/533f92e4034f98f3bbba7c6049b93221c5e48020/android/app/src/main/java/io/github/oondraa/opensosactv/ui/Lists.kt#L135">Lists.kt:135</a></td></tr><tr><td data-l="Problém">K podobným titulům se jde přes všechny díly</td><td data-l="Co se děje">Díly jsou pod sebou. U série s 24 díly je to 26 stisků.</td><td data-l="Kde"><a href="https://github.com/oondraa/OpenSosacTV/blob/533f92e4034f98f3bbba7c6049b93221c5e48020/android/app/src/main/java/io/github/oondraa/opensosactv/ui/Detail.kt#L181">Detail.kt:181</a></td></tr><tr><td data-l="Problém">Odchod z aplikace se potvrzuje</td><td data-l="Co se děje">Google to výslovně nedoporučuje: Zpět nemá končit dotazem.</td><td data-l="Kde"><a href="https://github.com/oondraa/OpenSosacTV/blob/533f92e4034f98f3bbba7c6049b93221c5e48020/android/app/src/main/java/io/github/oondraa/opensosactv/ui/Root.kt#L141">Root.kt:141</a></td></tr><tr><td data-l="Problém">Nastavení se přepíná naslepo</td><td data-l="Co se děje">OK přeskočí na další hodnotu, ostatní možnosti nejsou vidět.</td><td data-l="Kde"><a href="https://github.com/oondraa/OpenSosacTV/blob/533f92e4034f98f3bbba7c6049b93221c5e48020/android/app/src/main/java/io/github/oondraa/opensosactv/ui/Profile.kt#L123">Profile.kt:123</a></td></tr><tr><td data-l="Problém">Sbalená lišta je blízko kraje</td><td data-l="Co se děje">Začíná 30 dp od kraje, doporučená bezpečná zóna je 48 dp.</td><td data-l="Kde"><a href="https://github.com/oondraa/OpenSosacTV/blob/533f92e4034f98f3bbba7c6049b93221c5e48020/android/app/src/main/java/io/github/oondraa/opensosactv/ui/Root.kt#L228">Root.kt:228</a></td></tr></tbody></table></div>
+<p>Potvrzení odchodu přibylo v posledním commitu, takže to nejspíš byl záměr. Pokud chrání před nechtěným odchodem, stejnou službu udělá Zpět na lištu: z obsahu se odchází na dva stisky, ne na jeden.</p>
+<h2 id="navrh-sest-zasad-ze-kterych-plyne-zbytek">Šest zásad, ze kterých plyne zbytek</h2>
+<ol><li><b>Obrazovka je sloupec zón.</b> Nahoru a dolů se mění zóna, vlevo a vpravo položka. Divák se to naučí jednou a platí to všude.</li><li><b>Fokus je vždy vidět a nikdy nezmizí.</b> Když prvek pod fokusem zanikne, fokus přejde na nejbližší smysluplný. Po návratu je přesně tam, kde byl.</li><li><b>Fokus ukazuje, OK koná.</b> Samotný pohyb nikdy nesahá na síť ani nic nezmění. Výjimkou je přepnutí série, protože její díly už jsou v paměti.</li><li><b>Zpět je vždy o krok blíž ven.</b> Nic nepřepíná, na nic se neptá a při opakování vždy skončí na ploše Google TV.</li><li><b>Jedno OK a hraje.</b> Každý detail začíná fokusem na akci, kterou divák nejspíš chce.</li><li><b>Chyba není prázdno.</b> Appka řekne, co se stalo, a nabídne jednu akci. Výpadek jedné řady neshodí ostatní.</li></ol>
+<h2 id="navrh-kolik-stisku-to-usetri">Kolik stisků to ušetří</h2>
+<p>Současné hodnoty jsou odvozené z kódu, nové změřené v prototypu.</p>
+<figure><div class="bars"><div class="br"><h4>Posunout video o minutu</h4><div class=""><span>dnes</span><i style="width:21%"></i><b>7</b></div><div class="new"><span>nově</span><i style="width:18%"></i><b>6</b></div><small>a fokus se cestou neztratí</small></div><div class="br"><h4>Podobné tituly pod sérií s 24 díly</h4><div class=""><span>dnes</span><i style="width:78%"></i><b>26</b></div><div class="new"><span>nově</span><i style="width:9%"></i><b>3</b></div></div><div class="br"><h4>Nejvzdálenější žánr (Pohádky)</h4><div class=""><span>dnes</span><i style="width:60%"></i><b>20</b></div><div class="new"><span>nově</span><i style="width:27%"></i><b>9</b></div></div><div class="br"><h4>Zavřít appku z Domů</h4><div class=""><span>dnes</span><i style="width:9%"></i><b>3</b></div><div class="new"><span>nově</span><i style="width:6%"></i><b>2</b></div></div><div class="br"><h4>Změnit jazyk zvuku na původní znění</h4><div class=""><span>dnes</span><i style="width:6%"></i><b>2</b></div><div class="new"><span>nově</span><i style="width:12%"></i><b>4</b></div><small>pomaleji, ale s přehledem možností</small></div></div><figcaption>Počet stisků ovladače</figcaption></figure>
+<p>Poctivě: změna jazyka v nastavení se o dva stisky prodlouží (ze dvou na čtyři). Divák za to vidí všechny možnosti a ví, co vybral. Je to jediné místo, kde vyměňuji rychlost za jistotu.</p>
+<h2 id="navrh-obrazovky">Obrazovky</h2>
+<h3 id="navrh-domu">Domů</h3>
+<figure class="shot"><img src="img/domu.jpg" alt="Domů" width="1440" height="810" loading="lazy"></figure>
+<p>Nahoře je popis vybraného titulu, pod ním řady. Aktivní řada stojí vždy na stejném místě a obsah pod ní projíždí, takže oči zůstávají v klidu. Vykukuje začátek další řady, aby bylo jasné, že je kam jít dolů.</p>
+<ul><li><b>První řada je Pokračovat ve sledování</b>, filmy i seriály dohromady podle posledního sledování. Dnes jsou to dvě řady a divák musí vědět, do které titul patří.</li><li>OK na široké kartě rovnou přehrává (karta ukazuje symbol přehrání), OK na plakátu otevře detail.</li><li>Každá řada se načítá samostatně. Pořadí je pevné od první chvíle, takže se obsah pod fokusem nikdy nepohne.</li></ul>
+<h3 id="navrh-filmy-a-serialy">Filmy a Seriály</h3>
+<figure class="shot"><img src="img/filmy.jpg" alt="Filmy" width="1440" height="810" loading="lazy"></figure>
+<p>Šest plakátů vedle sebe, filtry nahoře, název a hodnocení vybraného titulu dole na pevném místě.</p>
+<ul><li>Žánry se přesunuly z dvacetičlenné řady do panelu s mřížkou. Nejvzdálenější žánr je na 9 stisků místo 20.</li><li>Výchozí je Nově přidané. Řazení a filtr se kombinují: Pohádky jdou seřadit podle hodnocení.</li><li><b>Procházení podle písmen patří sem</b>, ne do Hledání. Je to způsob procházení katalogu, stejně jako rok.</li><li>Zpět z hloubky mřížky vrátí nejdřív na filtry, až potom na lištu. Jinak by se divák k filtrům vracel přes desítky řádků.</li></ul>
+<h3 id="navrh-hledani">Hledání</h3>
+<figure class="shot"><img src="img/hledat.jpg" alt="Hledání" width="1440" height="810" loading="lazy"></figure>
+<p>Klávesnice je součástí obrazovky a výsledky jsou celou dobu vidět vedle ní. Systémová klávesnice by je překryla.</p>
+<ul><li>Hlas je první volba. Na Google TV ho jde spustit systémovým rozpoznáváním řeči.</li><li>Klávesnice nemá diakritiku, protože ji hledání nepotřebuje: „udoli“ najde Údolí mlhy.</li><li>Prázdné hledání ukazuje nově přidané seriály, ne prázdnou plochu.</li></ul>
+<h3 id="navrh-detail-filmu-a-serialu">Detail filmu a seriálu</h3>
+<figure class="shot"><img src="img/detail.jpg" alt="Detail seriálu" width="1440" height="810" loading="lazy"></figure>
+<p>Hlavní tlačítko přesně říká, co se stane: „Pokračovat 2. sérii, 4. díl“, u filmu „Přehrát“. Divák není překvapený až po minutě.</p>
+<p>Díly jsou vodorovně, popis vybraného dílu je pod nimi. Podobné tituly jsou tak vždy nejvýš tři stisky pod hlavním tlačítkem, i když má série 24 dílů.</p>
+<h3 id="navrh-prehravac">Přehrávač</h3>
+<figure class="shot"><img src="img/prehravac.jpg" alt="Přehrávač" width="1440" height="810" loading="lazy"></figure>
+<p>Fokus je na časové ose a zůstává tam. To je celá oprava posouvání.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Tlačítko</th><th>Ovládání skryté</th><th>Fokus na ose</th></tr></thead><tbody><tr><td data-l="Tlačítko">OK</td><td data-l="Ovládání skryté">pozastaví a ukáže ovládání</td><td data-l="Fokus na ose">pozastaví nebo pustí</td></tr><tr><td data-l="Tlačítko">← →</td><td data-l="Ovládání skryté">posun o 10 s</td><td data-l="Fokus na ose">posun o 10 s, znovu a znovu</td></tr><tr><td data-l="Tlačítko">← → podržet</td><td data-l="Ovládání skryté">posun zrychluje: 10, 30, 60 s</td><td data-l="Fokus na ose">totéž, video skočí až po puštění</td></tr><tr><td data-l="Tlačítko">↑</td><td data-l="Ovládání skryté">jen ukáže informace</td><td data-l="Fokus na ose">nic</td></tr><tr><td data-l="Tlačítko">↓</td><td data-l="Ovládání skryté">jen ukáže informace</td><td data-l="Fokus na ose">přejde na tlačítka</td></tr><tr><td data-l="Tlačítko">Zpět</td><td data-l="Ovládání skryté">odejde z přehrávače</td><td data-l="Fokus na ose">zruší rozdělaný posun, pak schová ovládání</td></tr></tbody></table></div>
+<ul><li>Samostatné tlačítko přehrání chybí záměrně, tuhle práci dělá OK a multimediální tlačítko.</li><li>Stisky se sčítají a přehrávač skočí jednou, 0,6 s po posledním. Šest stisků neznamená šest načítání.</li><li>Další díl se nabídne při závěrečných titulcích. Po třech dílech bez zásahu se appka zeptá „Ještě se díváte?“.</li></ul>
+<h3 id="navrh-prvni-spusteni-a-parovani">První spuštění a párování</h3>
+<figure class="shot"><img src="img/servery.jpg" alt="Výběr serveru" width="1440" height="810" loading="lazy"></figure>
+<p>Televize najde domácí server sama. Jediný nalezený rovnou připojí, z více si divák vybere. Když se do 10 s nic nenajde, nabídne ruční adresu a hledá dál.</p>
+<figure class="shot"><img src="img/parovani.jpg" alt="Párování telefonem" width="1440" height="810" loading="lazy"></figure>
+<p>QR kód otevře na telefonu stránku domácího serveru. Správce se tam přihlásí a opíše čtyřmístný kód z televize. Heslo se na televizi nepíše nikdy a údaje ke zdroji se do ní nedostanou.</p>
+<h3 id="navrh-nastaveni">Nastavení</h3>
+<figure class="shot"><img src="img/nastaveni.jpg" alt="Nastavení" width="1440" height="810" loading="lazy"></figure>
+<p>OK otevře panel se všemi možnostmi a krátkým vysvětlením, co která znamená. Změna serveru a odpojení televize se potvrzují.</p>
+<h3 id="navrh-moznosti-po-podrzeni-ok">Možnosti po podržení OK</h3>
+<figure class="shot"><img src="img/moznosti.jpg" alt="Možnosti" width="1440" height="810" loading="lazy"></figure>
+<p>Podržení OK na kartě nabídne přehrání od začátku, Chci vidět nebo odebrání z historie, i u dokoukaných. Je to zkratka, ne jediná cesta. Výjimkou je odebrání z historie, které jinde není, a proto ho appka má jednou připomenout nápovědou.</p>
+<h3 id="navrh-kdyz-neco-nejde">Když něco nejde</h3>
+<figure class="shot"><img src="img/offline.jpg" alt="Bez internetu" width="1440" height="810" loading="lazy"></figure>
+<div class="scroll"><table class="stack"><thead><tr><th>Situace</th><th>Co divák vidí</th></tr></thead><tbody><tr><td data-l="Situace">Načítání do 300 ms</td><td data-l="Co divák vidí">nic, jen se to nehýbe</td></tr><tr><td data-l="Situace">Delší načítání</td><td data-l="Co divák vidí">obrys karet ve skutečné velikosti</td></tr><tr><td data-l="Situace">Výpadek jedné řady</td><td data-l="Co divák vidí">tlačítko pro opakování přímo v řadě</td></tr><tr><td data-l="Situace">Bez internetu</td><td data-l="Co divák vidí">celá obrazovka s vysvětlením a jednou akcí</td></tr><tr><td data-l="Situace">Domácí server neodpovídá</td><td data-l="Co divák vidí">totéž, ale jiný důvod; televize zůstane spárovaná</td></tr><tr><td data-l="Situace">Správce televizi odpojil</td><td data-l="Co divák vidí">párování s vysvětlením, co se stalo</td></tr><tr><td data-l="Situace">Video nejde přehrát</td><td data-l="Co divák vidí">důvod a „Zkusit znovu“, ne jen „Zpět“</td></tr><tr><td data-l="Situace">Zdroj odmítl přístup</td><td data-l="Co divák vidí">titul zůstane otevřený, hláška ať to opraví správce</td></tr></tbody></table></div>
+<h2 id="navrh-co-jsem-zvazoval-a-zamitl">Co jsem zvažoval a zamítl</h2>
+<ul><li><b>Záložky nahoře místo lišty.</b> Fungují, ale lišta už v appce je, diváci ji znají a svisle se do ní vejde všech šest cílů.</li><li><b>Přepínání obrazovek pouhým fokusem na liště.</b> Každé projetí lišty by spustilo několik dotazů na síť.</li><li><b>Video ukázka na pozadí Domů.</b> Zdroj ukázky nedodává a na slabých boxech by brzdila posun.</li><li><b>Světlý vzhled.</b> Televize se sleduje v šeru, bílá plocha oslňuje.</li></ul>
+<h2 id="navrh-poradi-praci">Pořadí prací</h2>
+<ol><li><b>Opravy bez přestavby:</b> posun videa, pozastavení při odchodu, odlišení chyby od prázdna, zrušení potvrzení odchodu, písmo a kontrast.</li><li><b>Oddělení od backendu:</b> modul s kontraktem a adaptér nad dnešním <code>Repo</code>. Divák nic nepozná.</li><li><b>Nové obrazovky nad kontraktem:</b> Domů, Filmy a Seriály, detail, přehrávač.</li><li><b>Pohodlí:</b> párování telefonem, hlas, možnosti po podržení OK.</li><li><b>Napojení na Google TV:</b> řada Pokračovat ve sledování na ploše a ovládání médií hlasem (<code>MediaSession</code>). Profily z webové verze.</li></ol>
+<h2 id="navrh-co-jeste-nevime">Co ještě nevíme</h2>
+<ul><li>Zda zdroj někdy pošle začátek závěrečných titulků. Bez něj se další díl nabídne 30 s před koncem.</li><li>Jak plynulé bude vše na nejlevnějších boxech. Prototyp v prohlížeči to neukáže.</li><li>Jak si s návrhem poradí skuteční diváci. Doporučuji pět lidí, jejich vlastní televizi a tyto úkoly: pokračuj v seriálu, vrať se o minutu, najdi pohádku, přidej film na seznam, spáruj televizi.</li></ul>
+<h2 id="navrh-zdroje">Zdroje</h2>
+<p>Pravidla jsem ověřil 27. 12. 2026 v dokumentaci Google:
+<a href="https://developer.android.com/docs/quality-guidelines/tv-app-quality">kvalita TV aplikací</a>,
+<a href="https://developer.android.com/design/ui/tv/guides/foundations/navigation-on-tv">navigace a tlačítko Zpět</a>,
+<a href="https://developer.android.com/design/ui/tv/guides/styles/layouts">rozvržení</a>,
+<a href="https://developer.android.com/design/ui/tv/guides/styles/focus-system">fokus</a>,
+<a href="https://developer.android.com/training/tv/playback/controls">ovládání přehrávače</a>,
+<a href="https://developer.android.com/design/ui/tv/guides/components/navigation-drawer">lišta</a>,
+<a href="https://developer.android.com/training/tv/discovery/watch-next-add-programs">Pokračovat ve sledování na ploše</a>.</p></div></div></section><section aria-labelledby="prirucka"><div class="band head"><div class="w"><h2 id="prirucka">Designová příručka</h2><p>Rozměry, písmo, barvy, fokus a chování každého tlačítka.</p><div class="scroll toc"><a href="#prirucka-platno-a-mrizka">Plátno a mřížka</a><a href="#prirucka-pismo">Písmo</a><a href="#prirucka-barvy">Barvy</a><a href="#prirucka-fokus">Fokus</a><a href="#prirucka-tlacitka-ovladace">Tlačítka ovladače</a><a href="#prirucka-komponenty">Komponenty</a><a href="#prirucka-texty">Texty</a><a href="#prirucka-pristupnost">Přístupnost</a><a href="#prirucka-kontrola-pred-vydanim">Kontrola před vydáním</a></div></div></div><div class="band"><div class="w doc"><p>Závazná pravidla pro každou obrazovku. Rozměry jsou v dp na plátně 960 × 540, písmo v sp. Prototyp používá stejné hodnoty.</p>
+<h2 id="prirucka-platno-a-mrizka">Plátno a mřížka</h2>
+<figure><svg class="cv" viewBox="0 0 960 540" role="img" aria-label="Rozměry plátna: bezpečná zóna, lišta, obsah a mřížka"><rect width="960" height="540" fill="#141416"/><rect x="48" y="27" width="864" height="486" fill="none" stroke="#ff5a36" stroke-width="2" stroke-dasharray="8 6"/><rect x="48" y="27" width="44" height="486" rx="22" fill="#242428"/><g fill="#3a3a40"><rect x="112" y="60" width="380" height="40" rx="6"/><rect x="112" y="112" width="300" height="18" rx="5"/><rect x="112" y="142" width="500" height="52" rx="5"/></g><rect x="112" y="288" width="120" height="180" rx="8" fill="#4a4a52"/><rect x="248" y="288" width="120" height="180" rx="8" fill="#4a4a52"/><rect x="384" y="288" width="120" height="180" rx="8" fill="#4a4a52"/><rect x="520" y="288" width="120" height="180" rx="8" fill="#4a4a52"/><rect x="656" y="288" width="120" height="180" rx="8" fill="#4a4a52"/><rect x="792" y="288" width="120" height="180" rx="8" fill="#4a4a52"/><rect x="106" y="282" width="132" height="192" rx="13" fill="none" stroke="#f5f5f7" stroke-width="3"/><g fill="#f5f5f7" font-family="Geist,sans-serif" font-size="17" font-weight="600"><text x="112" y="262">Začátek obsahu 112</text><text x="248" y="374" fill="#141416"></text><text x="142" y="384">120 × 180</text><text x="892" y="50" text-anchor="end" fill="#ff8a6e">Bezpečná zóna 48 / 27</text><text x="512" y="502" text-anchor="middle">Šířka obsahu 800</text></g><path d="M112 484h800M112 478v12M912 478v12" stroke="#f5f5f7" stroke-width="2"/></svg></figure>
+<div class="scroll"><table class="stack"><thead><tr><th>Hodnota</th><th>Velikost</th><th>Proč</th></tr></thead><tbody><tr><td data-l="Hodnota">Bezpečná zóna</td><td data-l="Velikost">48 vlevo a vpravo, 27 nahoře a dole</td><td data-l="Proč">doporučení Google, starší televize obraz ořezávají</td></tr><tr><td data-l="Hodnota">Sbalená lišta</td><td data-l="Velikost">48 až 92</td><td data-l="Proč">ikony jsou celé uvnitř bezpečné zóny</td></tr><tr><td data-l="Hodnota">Začátek obsahu</td><td data-l="Velikost">112</td><td data-l="Proč">stejná svislice na všech obrazovkách s lištou i v detailu</td></tr><tr><td data-l="Hodnota">Šířka obsahu</td><td data-l="Velikost">800</td><td data-l="Proč">přesně 6 plakátů, nebo 3 široké karty</td></tr><tr><td data-l="Hodnota">Plakát</td><td data-l="Velikost">120 × 180</td><td data-l="Proč">6 × 120 + 5 × 16 = 800</td></tr><tr><td data-l="Hodnota">Široká karta</td><td data-l="Velikost">256 × 144</td><td data-l="Proč">3 × 256 + 2 × 16 = 800</td></tr><tr><td data-l="Hodnota">Mezera mezi kartami</td><td data-l="Velikost">16, mezi řádky mřížky 20</td><td data-l="Proč">místo pro zvětšení a rámeček</td></tr></tbody></table></div>
+<p>Pozadí jde vždy až do kraje. Řady smí vpravo pokračovat za okraj, tím naznačují pokračování. Vybraná karta je ale vždy celá v bezpečné zóně.</p>
+<h2 id="prirucka-pismo">Písmo</h2>
+<p>Geist, jako dnes. Pět velikostí, žádná jiná.</p>
+<figure><div class="ty"><div><span>Titulek 40</span><p style="font-size:40px;font-weight:800;line-height:1.15">Poslední přívoz</p></div><div><span>Nadpis 28</span><p style="font-size:28px;font-weight:800;line-height:1.15">Spárujte televizi telefonem</p></div><div><span>Řada 20</span><p style="font-size:20px;font-weight:600;line-height:1.15">Pokračovat ve sledování</p></div><div><span>Text 16</span><p style="font-size:16px;font-weight:500;line-height:1.15">Převozník Matěj dostane výpověď ve stejný den.</p></div><div><span>Popisek 14</span><p style="font-size:14px;font-weight:500;line-height:1.15">Zbývá 1 h 8 min</p></div></div></figure>
+<p><b>Pod 14 sp se nejde.</b> Na 55" televizi ze tří metrů má malé písmeno při 14 sp zorný úhel asi 11 úhlových minut, při dnešních 10 sp jen necelých 8. Hranice rozlišení zdravého oka je 5 minut, pohodlné čtení potřebuje zhruba dvojnásobek. Je to vlastní výpočet, ne měření s diváky.</p>
+<ul><li>Verzálky nepoužívat, ani v nadpisech.</li><li>Popis má nejvýš 3 řádky, název na kartě 2, název v detailu 2.</li><li>Místo S02E04 psát „2. série, 4. díl“. Kód čtou fanoušci, větu všichni.</li></ul>
+<h2 id="prirucka-barvy">Barvy</h2>
+<figure><div class="sw"><div><i style="background:#050505"></i><b>Pozadí</b><code>#050505</code></div><div><i style="background:#141416"></i><b>Povrch 1</b><code>#141416</code><small>karty bez obrázku, řádky</small></div><div><i style="background:#242428"></i><b>Povrch 2</b><code>#242428</code><small>tlačítka</small></div><div><i style="background:#f5f5f7"></i><b>Text</b><code>#f5f5f7</code><small>18,7 : 1, také plocha fokusu</small></div><div><i style="background:#bdbdc5"></i><b>Text vedlejší</b><code>#bdbdc5</code><small>10,9 : 1, dnes 7,1 : 1</small></div><div><i style="background:#8f8f95"></i><b>Text nejslabší</b><code>#8f8f95</code><small>6,3 : 1, dnes 3,1 : 1</small></div><div><i style="background:#ff5a36"></i><b>Akcent</b><code>#ff5a36</code><small>průběh a platná volba</small></div><div><i style="background:#30d158"></i><b>Dobré hodnocení</b><code>#30d158</code><small>od 7,0</small></div><div><i style="background:#ffd60a"></i><b>Střední hodnocení</b><code>#ffd60a</code><small>pod 7,0</small></div></div></figure>
+<ul><li><b>Oranžová nese význam</b>, nikdy text: průběh sledování a právě platná volba.</li><li><b>Bílá plocha znamená fokus.</b> Nic jiného ve scéně nesmí být bílá plocha. Jedinou výjimkou je QR kód.</li><li>Zelená a žlutá patří jen hodnocení a vždy u nich stojí číslo, takže informaci nenese samotná barva.</li><li>Text přes obrázek má vždy ztmavení. Ověřuje se na nejsvětlejším obrázku, ne na průměrném.</li></ul>
+<h2 id="prirucka-fokus">Fokus</h2>
+<p>Fokus je kurzor televize. Každý druh prvku má jediný způsob zvýraznění.</p>
+<figure><div class="fx"><div><div class="card poster" data-art="sea,1"><div class="pic"><div class="nm">Poslední přívoz</div></div></div><span>Karta v klidu</span></div><div><div class="card poster on" data-art="sea,1"><div class="pic"><div class="nm">Poslední přívoz</div></div></div><span>Karta s fokusem: 1,06× a rámeček 3</span></div><div class="fcol"><div class="pill">Podle názvu</div><span>Tlačítko v klidu</span><div class="pill sel">Nově přidané</div><span>Platná volba</span><div class="pill on">Žánr</div><span>Fokus: 1,05× a bílá plocha</span><div class="pill sel on">Nově přidané</div><span>Platná volba s fokusem</span></div></div></figure>
+<ul><li>Rámeček odděluje od karty 3dp mezera v barvě pozadí. Bez ní bílý rámeček na světlém plakátu zmizí.</li><li>Zvětšení nikdy neposouvá okolí. Prostor pro ně je v mezerách.</li><li><b>Platná volba a fokus jsou dvě různé věci</b> a musí jít poznat naráz: platná volba má oranžovou značku, fokus bílou plochu.</li><li>Na obrazovce svítí vždy právě jeden prvek. Jedinou výjimkou je načítání videa, kdy funguje jen Zpět.</li></ul>
+<h3 id="prirucka-kam-jde-fokus">Kam jde fokus</h3>
+<div class="scroll"><table class="stack"><thead><tr><th>Událost</th><th>Kam</th></tr></thead><tbody><tr><td data-l="Událost">Otevření Domů</td><td data-l="Kam">první karta první řady</td></tr><tr><td data-l="Událost">Otevření detailu</td><td data-l="Kam">hlavní tlačítko přehrání</td></tr><tr><td data-l="Událost">Otevření přehrávače</td><td data-l="Kam">časová osa</td></tr><tr><td data-l="Událost">Hledání serveru</td><td data-l="Kam">první nalezený server</td></tr><tr><td data-l="Událost">Po spárování</td><td data-l="Kam">první karta na Domů</td></tr><tr><td data-l="Událost">Otevření panelu</td><td data-l="Kam">právě platná volba, jinak první položka</td></tr><tr><td data-l="Událost">Otevření potvrzení</td><td data-l="Kam">bezpečná volba (Zrušit)</td></tr><tr><td data-l="Událost">Zavření panelu</td><td data-l="Kam">prvek, který ho otevřel</td></tr><tr><td data-l="Událost">Návrat Zpět</td><td data-l="Kam">přesně ta karta, ze které se odešlo</td></tr><tr><td data-l="Událost">Přechod mezi řadami</td><td data-l="Kam">naposledy navštívená karta řady</td></tr><tr><td data-l="Událost">Prvek pod fokusem zmizel</td><td data-l="Kam">soused na stejné pozici, pak první zóna obrazovky, pak lišta</td></tr><tr><td data-l="Událost">Dorazila nová data</td><td data-l="Kam">nikam, fokus drží na stejném titulu</td></tr></tbody></table></div>
+<h3 id="prirucka-pohyb">Pohyb</h3>
+<div class="scroll"><table class="stack"><thead><tr><th>Situace</th><th>Pravidlo</th></tr></thead><tbody><tr><td data-l="Situace">Svislý posun na Domů</td><td data-l="Pravidlo">aktivní řada je vždy na stejném místě</td></tr><tr><td data-l="Situace">Vodorovný posun</td><td data-l="Pravidlo">vybraná karta stojí vlevo, na konci řady dojede k pravému kraji</td></tr><tr><td data-l="Situace">Mřížka</td><td data-l="Pravidlo">posune se jen o tolik, aby byl celý řádek vidět</td></tr><tr><td data-l="Situace">Konec řady</td><td data-l="Pravidlo">krátké poskočení o 5 dp, nikdy skok na začátek</td></tr><tr><td data-l="Situace">Vlevo z první položky</td><td data-l="Pravidlo">otevře lištu</td></tr><tr><td data-l="Situace">V panelu</td><td data-l="Pravidlo">fokus nesmí ven, končí se Zpět</td></tr></tbody></table></div>
+<p>Zvýraznění trvá 140 ms, posun 200 ms. Popis nahoře se mění 140 ms po zastavení, aby při rychlém projíždění neblikal. Se zapnutým omezením animací se vše přepíná okamžitě.</p>
+<h2 id="prirucka-tlacitka-ovladace">Tlačítka ovladače</h2>
+<p>Appka se musí dát celá ovládat šipkami, OK a Zpět. Ostatní tlačítka jsou zkratky.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Tlačítko</th><th>Význam</th></tr></thead><tbody><tr><td data-l="Tlačítko">Šipky</td><td data-l="Význam">pohyb fokusu, při přehrávání posun</td></tr><tr><td data-l="Tlačítko">OK</td><td data-l="Význam">hlavní akce, při přehrávání pozastavit a pustit</td></tr><tr><td data-l="Tlačítko">OK podržet (500 ms)</td><td data-l="Význam">další možnosti titulu</td></tr><tr><td data-l="Tlačítko">Zpět</td><td data-l="Význam">o krok blíž ven</td></tr><tr><td data-l="Tlačítko">Přehrát / pozastavit</td><td data-l="Význam">funguje vždy, když je otevřený přehrávač</td></tr></tbody></table></div>
+<h3 id="prirucka-co-udela-zpet">Co udělá Zpět</h3>
+<figure><ol class="lad"><li><b>Panel nebo potvrzení</b><span>zavře se beze změny</span></li><li><b>Přehrávač</b><span>schová ovládání, pak odejde</span></li><li><b>Detail</b><span>vrátí na stejnou kartu</span></li><li><b>Hluboko v mřížce</b><span>skočí na filtry</span></li><li><b>Obsah záložky</b><span>otevře lištu</span></li><li><b>Lišta jinde než na Domů</b><span>přejde na Domů</span></li><li><b>Lišta na Domů</b><span>zavře aplikaci, bez dotazu</span></li></ol></figure>
+<p>Na obrazovce nikdy není tlačítko „Zpět“, má ho ovladač. „Zrušit“ patří jen vedle akce, která něco maže nebo mění.</p>
+<h2 id="prirucka-komponenty">Komponenty</h2>
+<h3 id="prirucka-karta">Karta</h3>
+<p>Plakát pro filmy a seriály, široká karta pro rozkoukané a díly. V jedné řadě je vždy jen jeden druh.</p>
+<ul><li>Rozkoukaný titul má pruh průběhu, dokoukaný díl značku. Titul v Chci vidět má záložku.</li><li>Bez obrázku se na ploše <code>povrch 1</code> ukáže název. Nikdy ne rozbitý obrázek ani prázdné místo.</li><li>Na kartě nejsou žádná vnořená tlačítka. Vše ostatní je pod podržením OK.</li></ul>
+<h3 id="prirucka-tlacitko">Tlačítko</h3>
+<p>Výška 44, vždy text, ikona jen jako doplněk. Hlavní akce je vždy první vlevo. V řadě nejvýš čtyři.</p>
+<h3 id="prirucka-panel">Panel</h3>
+<p>Vyjíždí zprava, šířka 372, pro mřížku 600. Používá se pro výběr z možností. Otevře se na platné volbě, OK vybere a zavře, Zpět zavře beze změny. Panel se nikdy neotevírá z panelu.</p>
+<h3 id="prirucka-potvrzeni">Potvrzení</h3>
+<p>Jen pro odpojení televize, změnu serveru a smazání. Nadpis je otázka, tlačítko opakuje sloveso z otázky („Odpojit“, ne „Ano“).</p>
+<h3 id="prirucka-oznameni">Oznámení</h3>
+<p>Vpravo nahoře, 2,6 s, bez fokusu. Potvrzuje provedenou akci. Chyba, kterou má divák řešit, do oznámení nepatří.</p>
+<h2 id="prirucka-texty">Texty</h2>
+<ul><li>Krátce, věcně a vykáním. Bez vykřičníků a bez technických kódů.</li><li>Nejdřív co se stalo, potom co s tím. „Televize není připojená k internetu. Zkontrolujte Wi-Fi nebo kabel.“</li><li>Tlačítko říká výsledek: „Pokračovat 2. sérii, 4. díl“, „Přehrát“, „Zkusit znovu“.</li><li>Texty chyb vlastní rozhraní. Backend posílá jen kód.</li></ul>
+<p>Dnešní appka divákovi tyká. Vykání je můj návrh, protože na televizi se dívá celá rodina. Když zůstanete u tykání, nic dalšího to nezmění, jen musí být všude stejné.</p>
+<h2 id="prirucka-pristupnost">Přístupnost</h2>
+<ul><li>Každý prvek má popis pro TalkBack: název, díl, kolik zbývá. Dnes v kódu popisy obrázků ani prvků nejsou.</li><li>Kontrast textu nejméně 4,5 : 1, rámečku fokusu 3 : 1.</li><li>Titulky: 26 sp, bílé s obrysem, posunou se nad ovládání. Respektují systémové nastavení titulků.</li><li>Ukazatel a dotykový ovladač musí umět totéž co šipky.</li></ul>
+<h2 id="prirucka-kontrola-pred-vydanim">Kontrola před vydáním</h2>
+<ul class="check"><li>Celá appka projde jen šipkami, OK a Zpět.</li><li>Opakované Zpět odkudkoli skončí na ploše Google TV.</li><li>Na obrazovce svítí vždy právě jeden prvek, i při načítání.</li><li>Vybraný prvek je celý v bezpečné zóně.</li><li>Šest stisků vpravo při přehrávání posune video o minutu.</li><li>Odpojená síť nikde neukáže prázdno ani „nic nenalezeno“.</li><li>Stisk Domů pozastaví video a uloží pozici.</li><li>Žádný text pod 14 sp.</li><li>Vše je čitelné ze tří metrů na skutečné televizi.</li><li>Vyzkoušeno na nejslabším podporovaném zařízení.</li></ul></div></div></section><section aria-labelledby="kontrakt"><div class="band head"><div class="w"><h2 id="kontrakt">Kontrakt mezi rozhraním a backendem</h2><p>Pět portů, díky kterým jde backend vyměnit bez zásahu do obrazovek.</p><div class="scroll toc"><a href="#kontrakt-kde-kontrakt-lezi">Kde kontrakt leží</a><a href="#kontrakt-moduly">Moduly</a><a href="#kontrakt-pet-portu">Pět portů</a><a href="#kontrakt-pravidla">Pravidla</a><a href="#kontrakt-server-a-parovani">Server a párování</a><a href="#kontrakt-chyby">Chyby</a><a href="#kontrakt-katalog-a-schopnosti">Katalog a schopnosti</a><a href="#kontrakt-varianty-a-titulky">Varianty a titulky</a><a href="#kontrakt-prubeh-prehravani">Průběh přehrávání</a><a href="#kontrakt-rychlost">Rychlost</a><a href="#kontrakt-verze">Verze</a><a href="#kontrakt-kontraktni-testy">Kontraktní testy</a><a href="#kontrakt-cely-kontrakt">Celý kontrakt</a></div></div></div><div class="band"><div class="w doc"><p>Rozhraní zná jen sadu rozhraní v Kotlinu a jejich datové typy. Neví, jestli za nimi je domácí server, nebo testovací data, a už vůbec ne, odkud server obsah bere. Prototyp nahoře to dokazuje: běží nad falešným backendem se stejným kontraktem.</p>
+<figure><div class="lay"><div><h4>:tv-ui</h4><p>Obrazovky, fokus, přehrávač, texty</p></div><i>volá</i><div class="mid"><h4>:contract</h4><p>5 portů, typy, kódy chyb</p></div><i>plní</i><div class="many"><div><h4>:backend-http</h4><p>domácí server</p></div><div><h4>:backend-fake</h4><p>vývoj a testy</p></div><div class="dash"><h4>:backend-…</h4><p>cokoli dalšího</p></div></div></div></figure>
+<h2 id="kontrakt-kde-kontrakt-lezi">Kde kontrakt leží</h2>
+<p>Televize mluví jen s domácím serverem, server se zdroji přes adaptér. Jsou to dvě hranice a každá má svůj kontrakt:</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Hranice</th><th>Kontrakt</th><th>Kdo ho plní</th></tr></thead><tbody><tr><td data-l="Hranice">rozhraní a data v televizi</td><td data-l="Kontrakt"><code>TvBackend.kt</code>, tento dokument</td><td data-l="Kdo ho plní"><code>:backend-http</code>, <code>:backend-fake</code></td></tr><tr><td data-l="Hranice">server a zdroj</td><td data-l="Kontrakt">kontrakt adaptéru 1.3</td><td data-l="Kdo ho plní">adaptéry v <code>src/adapters/</code> na serveru</td></tr></tbody></table></div>
+<p>Výměna zdroje proto nezmění nic v televizi. Důvody jednotlivých voleb jsou v <a href="04-zmeny-ui-kontraktu.md">návrhu změn</a>.</p>
+<h2 id="kontrakt-moduly">Moduly</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>Modul</th><th>Obsah</th><th>Smí záviset na</th></tr></thead><tbody><tr><td data-l="Modul"><code>:contract</code></td><td data-l="Obsah">rozhraní a typy, čistý Kotlin</td><td data-l="Smí záviset na">jen <code>kotlinx-coroutines-core</code></td></tr><tr><td data-l="Modul"><code>:tv-ui</code></td><td data-l="Obsah">Compose, přehrávač, texty</td><td data-l="Smí záviset na"><code>:contract</code></td></tr><tr><td data-l="Modul"><code>:backend-http</code></td><td data-l="Obsah">volání domácího serveru, hledání v síti, úložiště tokenu</td><td data-l="Smí záviset na"><code>:contract</code></td></tr><tr><td data-l="Modul"><code>:backend-fake</code></td><td data-l="Obsah">data pro vývoj, náhledy a testy</td><td data-l="Smí záviset na"><code>:contract</code></td></tr><tr><td data-l="Modul"><code>:app</code></td><td data-l="Obsah">jediné místo, kde se vybírá backend</td><td data-l="Smí záviset na">vše</td></tr></tbody></table></div>
+<p>Hranici hlídá překladač: <code>:tv-ui</code> nemá <code>:backend-http</code> v závislostech, takže jeho třídy nejdou importovat.</p>
+<h2 id="kontrakt-pet-portu">Pět portů</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>Port</th><th>K čemu je</th><th>Nejdůležitější záruka</th></tr></thead><tbody><tr><td data-l="Port"><code>CatalogPort</code></td><td data-l="K čemu je">Domů, procházení, hledání, detail</td><td data-l="Nejdůležitější záruka">první emise Domů obsahuje všechny řady v konečném pořadí</td></tr><tr><td data-l="Port"><code>LibraryPort</code></td><td data-l="K čemu je">rozkoukané, chci vidět, dokoukané, odebrání z historie</td><td data-l="Nejdůležitější záruka">zápis nastavuje cílový stav, opakování neškodí</td></tr><tr><td data-l="Port"><code>PlaybackPort</code></td><td data-l="K čemu je">otevření, varianty, hlášení pozice</td><td data-l="Nejdůležitější záruka">session obsahuje vše, přehrávač nic nedotahuje</td></tr><tr><td data-l="Port"><code>SessionPort</code></td><td data-l="K čemu je">nalezení serveru, párování, odpojení</td><td data-l="Nejdůležitější záruka">údaje ke zdroji televize nikdy nevidí</td></tr><tr><td data-l="Port"><code>PreferencesPort</code></td><td data-l="K čemu je">kvalita, jazyk, titulky</td><td data-l="Nejdůležitější záruka">změna se hned projeví ve <code>StateFlow</code></td></tr></tbody></table></div>
+<h2 id="kontrakt-pravidla">Pravidla</h2>
+<ol><li><b>Chyba je hodnota.</b> Metody nevyhazují výjimky, vracejí <code>Outcome.Failed</code> s kódem z uzavřeného seznamu.</li><li><b>Prázdno a chyba jsou různé výsledky.</b> Hledání bez shody je <code>Ok([])</code>, výpadek je <code>Failed</code>.</li><li><b>Identifikátory jsou neprůhledné.</b> Rozhraní je neskládá ani nečte.</li><li><b>O významu rozhoduje backend.</b> Co je rozkoukané, dokoukané nebo další na řadě, přijde hotové v <code>Progress</code> a <code>primaryPlay</code>.</li><li><b>O podobě rozhoduje rozhraní.</b> Kontrakt neobsahuje barvy, ikony ani texty chyb.</li><li><b>Co backend neumí, to přizná.</b> Přes <code>Capability</code>, a rozhraní prvek vůbec nezobrazí.</li><li><b>Tajemství zůstávají za hranicí.</b> <code>diagnostic</code> nesmí obsahovat token, údaje ke zdroji ani celou adresu.</li></ol>
+<p>Token zařízení patří do úložiště chráněného Android Keystore a mimo zálohu (<code>allowBackup=false</code>).</p>
+<h2 id="kontrakt-server-a-parovani">Server a párování</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>Stav</th><th>Co to znamená</th><th>Co ukáže rozhraní</th></tr></thead><tbody><tr><td data-l="Stav"><code>NoServer</code></td><td data-l="Co to znamená">televize žádný server nezná</td><td data-l="Co ukáže rozhraní">hledání, po 10 s i ruční adresu</td></tr><tr><td data-l="Stav"><code>Unpaired(server)</code></td><td data-l="Co to znamená">server známe, spárováno není</td><td data-l="Co ukáže rozhraní">QR kód a čtyřmístný kód</td></tr><tr><td data-l="Stav"><code>Paired(server, deviceName)</code></td><td data-l="Co to znamená">hotovo</td><td data-l="Co ukáže rozhraní">aplikaci</td></tr></tbody></table></div>
+<ul><li>Pořadí je <code>findServers</code> nebo ruční adresa, <code>connect</code>, <code>pairWithPhone</code>. Jediný nalezený server připojí rozhraní samo.</li><li><code>connect</code> při neúspěchu vrátí <code>SERVER_UNREACHABLE</code> a stav nezmění.</li><li>Vypršelý kód není chyba, přijde nové <code>Waiting</code> s novým kódem.</li><li>Na odpověď 401 backend sám přejde do <code>Unpaired</code> a volání vrátí <code>DEVICE_REVOKED</code>. Nedostupný server stav <code>Paired</code> neruší.</li><li><code>unpair</code> token smaže, i když server neodpovídá. Změna serveru je <code>unpair</code> a nové <code>connect</code>.</li></ul>
+<h2 id="kontrakt-chyby">Chyby</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>Kód</th><th>Zkusit znovu</th><th>Co udělá rozhraní</th></tr></thead><tbody><tr><td data-l="Kód"><code>OFFLINE</code></td><td data-l="Zkusit znovu">ano</td><td data-l="Co udělá rozhraní">stavová obrazovka, po návratu sítě obnoví samo</td></tr><tr><td data-l="Kód"><code>SERVER_UNREACHABLE</code></td><td data-l="Zkusit znovu">ano</td><td data-l="Co udělá rozhraní">stavová obrazovka s jiným důvodem, spárování zůstává</td></tr><tr><td data-l="Kód"><code>TIMEOUT</code>, <code>SERVICE_DOWN</code></td><td data-l="Zkusit znovu">ano</td><td data-l="Co udělá rozhraní">chyba v místě, kde vznikla</td></tr><tr><td data-l="Kód"><code>RATE_LIMITED</code></td><td data-l="Zkusit znovu">ano</td><td data-l="Co udělá rozhraní">vysvětlí; nejdřív za <code>retryAfterMs</code></td></tr><tr><td data-l="Kód"><code>SOURCE_DENIED</code></td><td data-l="Zkusit znovu">ne</td><td data-l="Co udělá rozhraní">vysvětlí, že to opraví správce; procházet jde dál</td></tr><tr><td data-l="Kód"><code>DEVICE_REVOKED</code></td><td data-l="Zkusit znovu">ne</td><td data-l="Co udělá rozhraní">přejde na párování a řekne proč</td></tr><tr><td data-l="Kód"><code>NOT_FOUND</code>, <code>NO_STREAM</code></td><td data-l="Zkusit znovu">ne</td><td data-l="Co udělá rozhraní">vysvětlí a nechá ostatní obsah funkční</td></tr><tr><td data-l="Kód"><code>UNSUPPORTED</code></td><td data-l="Zkusit znovu">ne</td><td data-l="Co udělá rozhraní">nemá nastat, prvek měl být skrytý</td></tr><tr><td data-l="Kód"><code>INTERNAL</code></td><td data-l="Zkusit znovu">ano</td><td data-l="Co udělá rozhraní">obecná zpráva, zápis do logu</td></tr></tbody></table></div>
+<p>Převod z HTTP a z chyb adaptéru je v <a href="../zadani.md">zadání</a>, kap. 7.</p>
+<p>„Zkusit znovu“ u <code>NO_STREAM</code> divák dostane také, ale rozhraní nic neopakuje samo.</p>
+<h2 id="kontrakt-katalog-a-schopnosti">Katalog a schopnosti</h2>
+<p><code>BrowseQuery</code> má nezávislý filtr (vše, žánr, písmeno, rok) a řazení. Výchozí je Nově přidané, každé řazení má pevný směr. Nehodnocené tituly jsou v Nejlépe hodnocených poslední.</p>
+<p><code>Capability</code> má dvě části. Seznam přání, průběh, profily, umístění zdroje a začátek závěrečných titulků ručí server. Filtry, řazení, podobné tituly, titulky, zvuk a kvalitu odvozuje server ze schopností adaptéru.</p>
+<p>Schopnost rozhoduje o předvolbě v nastavení a o filtrech. Tlačítka v přehrávači se řídí skutečnou session: výběr se ukáže, jen když je z čeho vybírat.</p>
+<h2 id="kontrakt-varianty-a-titulky">Varianty a titulky</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>Co dodá zdroj</th><th>Kolik voleb</th><th>Co se stane při změně</th></tr></thead><tbody><tr><td data-l="Co dodá zdroj">jedno video bez údajů</td><td data-l="Kolik voleb">1, zvuk i kvalita <code>null</code></td><td data-l="Co se stane při změně">tlačítko pro výběr se neukáže</td></tr><tr><td data-l="Co dodá zdroj">soubor s více jazyky</td><td data-l="Kolik voleb">1 za každý jazyk</td><td data-l="Co se stane při změně">adresa zůstane, přepne se stopa podle <code>audioLanguage</code></td></tr><tr><td data-l="Co dodá zdroj">soubor pro každý jazyk</td><td data-l="Kolik voleb">1 za soubor</td><td data-l="Co se stane při změně">nová adresa, stejná pozice</td></tr><tr><td data-l="Co dodá zdroj">neznámá kvalita</td><td data-l="Kolik voleb"><code>quality = null</code>, případně <code>qualityLabel</code></td><td data-l="Co se stane při změně">vybere se sama, jen když jiná není</td></tr></tbody></table></div>
+<ul><li>Kvalita se počítá z rozměrů: <code>HD</code> od šířky 1280 nebo výšky 720, <code>FHD</code> od 1920 nebo 1080, <code>UHD</code> od 3840 nebo 2160. Platí vyšší výsledek, protože širokoúhlý film má nižší výšku.</li><li>Nejdřív rozhoduje jazyk podle nastavení, potom nejlepší kvalita do limitu. Když jsou všechny nad limitem, vybere se nejnižší.</li><li>Titulky vedou na server jako UTF-8 SRT nebo VTT a mají vždy popisek.</li></ul>
+<h2 id="kontrakt-prubeh-prehravani">Průběh přehrávání</h2>
+<figure><ol class="seq"><li class="r"><span>Rozhraní</span><code>open(id, RESUME)</code></li><li class="l"><span>Backend</span><code>PlaybackSession: zdroj, varianty, titulky, pozice, další díl</code></li><li class="r"><span>Rozhraní</span><code>report(Started)</code></li><li class="r"><span>Rozhraní</span><code>report(Position) každých 30 s a při pozastavení</code></li><li class="r"><span>Rozhraní</span><code>selectVariant(…) při změně zvuku nebo kvality</code></li><li class="l"><span>Backend</span><code>stejná session a pozice, nová adresa nebo jen jiná stopa</code></li><li class="r"><span>Rozhraní</span><code>report(Stopped) nebo report(Completed)</code></li><li class="l"><span>Backend</span><code>home() a library() pošlou nový stav sami</code></li></ol></figure>
+<ul><li><code>open</code> zjistí stream, vybere zvuk, kvalitu a titulky podle nastavení a připraví adresu.</li><li><code>report</code> se nečeká. Backend hlášení slučuje a po výpadku sítě doručí poslední stav, takže se pozice neztratí.</li><li>Když adresa vyprší, rozhraní jednou samo zavolá <code>refresh</code> a pokračuje ze stejného místa. Teprve druhé selhání ukáže divákovi.</li></ul>
+<h2 id="kontrakt-rychlost">Rychlost</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>Volání</th><th>Cíl</th><th>Co když ne</th></tr></thead><tbody><tr><td data-l="Volání">první emise <code>home()</code></td><td data-l="Cíl">100 ms</td><td data-l="Co když ne">obrysy karet</td></tr><tr><td data-l="Volání"><code>browse</code>, <code>search</code>, <code>detail</code></td><td data-l="Cíl">1 s</td><td data-l="Co když ne">obrysy, po 15 s <code>TIMEOUT</code></td></tr><tr><td data-l="Volání"><code>open</code></td><td data-l="Cíl">2 s</td><td data-l="Co když ne">točící se kolečko, Zpět funguje, po 20 s <code>TIMEOUT</code></td></tr><tr><td data-l="Volání"><code>report</code></td><td data-l="Cíl">vrací se hned</td><td data-l="Co když ne">nikdy neblokuje obraz</td></tr></tbody></table></div>
+<p>Hodnoty jsou návrh. Skutečné časy jsem neměřil.</p>
+<h2 id="kontrakt-verze">Verze</h2>
+<ul><li>Přidané nepovinné pole nebo <code>Capability</code> zvyšuje minor.</li><li>Odebrání, přejmenování, nová povinná metoda nebo změna významu zvyšuje major.</li><li>Nový kód chyby je také major, protože rozhraní má větve pro všechny.</li></ul>
+<h2 id="kontrakt-kontraktni-testy">Kontraktní testy</h2>
+<p>36 testů v <code>contract/contract-tests.mjs</code> dnes hlídá falešný backend. Porovnávají také názvy portů, metod, datových polí, řazení a kódů chyb s Kotlin souborem, aby se nerozešly. V projektu se z nich stane abstraktní třída <code>BackendContractTest</code>, kterou zdědí <code>:backend-http</code> i <code>:backend-fake</code>.</p>
+<p>Kotlin soubor leží v <code>tv/contract</code> a překládá se s každým sestavením aplikace, varování se počítají jako chyby. Ve složce <code>contract/</code> tady je na něj jen odkaz, aby testy i tato stránka četly tentýž soubor.</p>
+<h2 id="kontrakt-cely-kontrakt">Celý kontrakt</h2>
+<figure><div class="cb"><button type="button" id="copy">Kopírovat TvBackend.kt</button><pre tabindex="0"><code id="kt"><em>/**
+ * Kontrakt mezi TV rozhraním a čímkoli, co dodává data (VBPlayer, verze 1.0).
+ *
+ * Čistý Kotlin: žádný Android, Compose, OkHttp ani JSON. Patří do modulu :contract,
+ * na kterém závisí :tv-ui i :backend-*. UI a backend na sobě navzájem nezávisí.
+ *
+ * Pravidla, která platí pro všechny metody:
+ *  1. suspend funkce jsou bezpečné z hlavního vlákna a jdou zrušit.
+ *  2. Nic nevyhazují kromě CancellationException. Chyba je hodnota: Outcome.Failed.
+ *  3. Prázdný výsledek není chyba a chyba není prázdný výsledek.
+ *  4. Identifikátory, kurzory a id session jsou pro UI neprůhledné řetězce.
+ *  5. Časy a pozice jsou v milisekundách. URL jsou hotové k použití.
+ */</em>
+package app.vbplayer.contract
+
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+
+<em>// ───────────────────────────── vstupní bod ─────────────────────────────</em>
+
+interface TvBackend {
+    val contract: ContractInfo
+    val session: SessionPort
+    val catalog: CatalogPort
+    val library: LibraryPort
+    val playback: PlaybackPort
+    val preferences: PreferencesPort
+}
+
+<em>/** major = nekompatibilní změna, minor = jen přidané nepovinné věci. */</em>
+data class ContractInfo(val major: Int, val minor: Int, val capabilities: Set&lt;Capability&gt;)
+
+<em>/** Co backend umí navíc. UI podle toho prvek ukáže, nebo vynechá; nikdy ho nenechá nefunkční. */</em>
+enum class Capability {
+    <em>// umí server sám</em>
+    WATCHLIST, WATCH_PROGRESS, PROFILES, SERVER_LOCATION, CREDITS_MARKER,
+    <em>// odvozené ze schopností adaptéru, známé předem a neměnné</em>
+    BROWSE_BY_GENRE, BROWSE_BY_LETTER, BROWSE_BY_YEAR, BROWSE_SORT, SIMILAR_TITLES,
+    SUBTITLES, AUDIO_TRACKS, QUALITY_SELECTION,
+}
+
+<em>// ───────────────────────────── výsledek a chyby ─────────────────────────────</em>
+
+sealed interface Outcome&lt;out T&gt; {
+    <em>/** stale = data z mezipaměti po neúspěšném obnovení. UI je ukáže a nenápadně to řekne. */</em>
+    data class Ok&lt;T&gt;(val value: T, val stale: Boolean = false) : Outcome&lt;T&gt;
+    data class Failed(val error: BackendError) : Outcome&lt;Nothing&gt;
+}
+
+<em>/**
+ * Uzavřený seznam chyb. Text pro diváka píše UI podle [code], ne backend.
+ * [diagnostic] je jen do logu a nesmí obsahovat token, údaje ke zdroji ani celou URL.
+ * [retryAfterMs] se plní u RATE_LIMITED.
+ */</em>
+data class BackendError(val code: ErrorCode, val diagnostic: String? = null, val retryAfterMs: Long? = null)
+
+enum class ErrorCode(val retryable: Boolean) {
+    OFFLINE(true),                <em>// televize nemá síť</em>
+    TIMEOUT(true),                <em>// server neodpověděl včas</em>
+    SERVER_UNREACHABLE(true),     <em>// domácí server neodpovídá nebo není v síti</em>
+    SERVICE_DOWN(true),           <em>// 502: zdroj je dole nebo vrátil neplatnou odpověď</em>
+    SOURCE_DENIED(false),         <em>// 403: zdroj odmítl celý účet, opraví správce</em>
+    DEVICE_REVOKED(false),        <em>// 401: televize není spárovaná, spárovat znovu</em>
+    NOT_FOUND(false),             <em>// 404: titul zmizel</em>
+    NO_STREAM(false),             <em>// 422: titul existuje, nejde přehrát</em>
+    RATE_LIMITED(true),           <em>// 429: moc dotazů, zkusit za retryAfterMs</em>
+    UNSUPPORTED(false),           <em>// 501: chybí Capability</em>
+    INTERNAL(true),               <em>// 500: chyba serveru, hlásit</em>
+}
+
+<em>// ───────────────────────────── modely ─────────────────────────────</em>
+
+@JvmInline value class TitleId(val raw: String)
+@JvmInline value class Cursor(val raw: String)
+@JvmInline value class PlaybackId(val raw: String)
+
+enum class TitleKind { MOVIE, SERIES, EPISODE }
+
+<em>/** Vše, co potřebuje karta a horní panel. UI kvůli fokusu na kartě nic nedotahuje. */</em>
+data class TitleCard(
+    val id: TitleId,
+    val kind: TitleKind,
+    val title: String,                    <em>// u epizody název seriálu</em>
+    val year: Int? = null,
+    val synopsis: String? = null,
+    val art: Artwork = Artwork(),
+    val durationMs: Long? = null,
+    val seasonCount: Int? = null,
+    val genres: List&lt;String&gt; = emptyList(), <em>// české názvy k zobrazení</em>
+    val rating: Double? = null,           <em>// 0.0..10.0, null = nehodnoceno</em>
+    val episode: EpisodeRef? = null,      <em>// povinné právě tehdy, když kind == EPISODE</em>
+    val progress: Progress = Progress.None,
+    val watchlisted: Boolean? = null,     <em>// null = backend nemá WATCHLIST</em>
+    val reason: String? = null,           <em>// „Protože sledujete krimi“</em>
+)
+
+data class Artwork(val poster: String? = null, val backdrop: String? = null, val still: String? = null)
+data class EpisodeRef(val seriesId: TitleId, val season: Int, val number: Int, val name: String?)
+
+<em>/** ISO 639-1 malými písmeny: cs, sk, en. Zápisy zdroje převádí adaptér. */</em>
+@JvmInline value class Language(val iso: String)
+enum class Quality { SD, HD, FHD, UHD }
+
+sealed interface Progress {
+    data object None : Progress
+    <em>/** Rozkoukáno. O hranicích (pod 10 s, poslední minuta, 80 %) rozhoduje backend, ne UI. */</em>
+    data class Partial(val positionMs: Long, val durationMs: Long) : Progress
+    data object Finished : Progress
+}
+
+data class TitleDetail(
+    val card: TitleCard,
+    <em>/** Prázdné u filmu. Série i díly vzestupně. */</em>
+    val seasons: List&lt;Season&gt; = emptyList(),
+    <em>/** Co pustí hlavní tlačítko: film sám, nebo díl na řadě. null = není co přehrát. */</em>
+    val primaryPlay: TitleCard? = null,
+)
+
+data class Season(val number: Int, val episodes: List&lt;TitleCard&gt;)
+<em>/** [total] jen když ho zdroj zná. */</em>
+data class Page&lt;T&gt;(val items: List&lt;T&gt;, val next: Cursor?, val total: Int? = null)
+
+<em>// ───────────────────────────── katalog ─────────────────────────────</em>
+
+interface CatalogPort {
+    <em>/**
+     * Domů. První emise do 100 ms (mezipaměť nebo samé Loading) a už obsahuje
+     * VŠECHNY řady v konečném pořadí. Další emise mění jen stav řad: řada se nikdy
+     * nepřesune ani nepřidá nad jinou, jinak by divákovi ujel obsah pod fokusem.
+     */</em>
+    fun home(): Flow&lt;List&lt;Shelf&gt;&gt;
+    suspend fun retryShelf(id: String)
+
+    suspend fun genres(kind: TitleKind): Outcome&lt;List&lt;Genre&gt;&gt;
+    suspend fun browse(query: BrowseQuery, after: Cursor? = null): Outcome&lt;Page&lt;TitleCard&gt;&gt;
+
+    <em>/** Filmy i seriály v jednom seznamu seřazeném podle shody. Nezáleží na diakritice ani velikosti. */</em>
+    suspend fun search(text: String): Outcome&lt;List&lt;TitleCard&gt;&gt;
+
+    suspend fun detail(id: TitleId): Outcome&lt;TitleDetail&gt;
+    suspend fun similar(id: TitleId): Outcome&lt;List&lt;TitleCard&gt;&gt;
+}
+
+data class Shelf(
+    val id: String,
+    val title: String,
+    val layout: ShelfLayout,
+    val onSelect: SelectAction,
+    val content: ShelfContent,
+)
+enum class ShelfLayout { POSTER, WIDE }
+enum class SelectAction { OPEN_DETAIL, PLAY }
+
+sealed interface ShelfContent {
+    data object Loading : ShelfContent
+    data class Ready(val items: List&lt;TitleCard&gt;) : ShelfContent   <em>// nikdy prázdné</em>
+    data object Empty : ShelfContent                              <em>// UI řadu vynechá</em>
+    data class Failed(val error: BackendError) : ShelfContent     <em>// UI nabídne Zkusit znovu</em>
+}
+
+data class Genre(val id: String, val label: String)
+
+<em>/** Filtr a řazení jsou nezávislé: jde mít Pohádky seřazené podle hodnocení. */</em>
+data class BrowseQuery(
+    val kind: TitleKind,                                          <em>// MOVIE nebo SERIES</em>
+    val filter: BrowseFilter = BrowseFilter.All,
+    val sort: BrowseSort = BrowseSort.RecentlyAdded,
+)
+
+sealed interface BrowseFilter {
+    data object All : BrowseFilter
+    data class InGenre(val id: String) : BrowseFilter             <em>// jen s BROWSE_BY_GENRE</em>
+    data class Letter(val letter: Char) : BrowseFilter            <em>// jen s BROWSE_BY_LETTER, '#' = číslice a ostatní</em>
+    data class Year(val year: Int) : BrowseFilter                 <em>// jen s BROWSE_BY_YEAR</em>
+}
+
+<em>/** Jiné než výchozí řazení jen s BROWSE_SORT. Nehodnocené tituly jsou v TopRated poslední. */</em>
+enum class BrowseSort(val field: SortField, val direction: SortDirection) {
+    RecentlyAdded(SortField.ADDED, SortDirection.DESC),
+    TopRated(SortField.RATING, SortDirection.DESC),
+    ByTitle(SortField.TITLE, SortDirection.ASC),
+    ByYear(SortField.YEAR, SortDirection.DESC),
+}
+enum class SortField { TITLE, YEAR, RATING, ADDED }
+enum class SortDirection { ASC, DESC }
+
+<em>// ───────────────────────────── knihovna diváka ─────────────────────────────</em>
+
+interface LibraryPort {
+    fun library(): Flow&lt;Outcome&lt;Library&gt;&gt;
+    <em>/** Idempotentní: nastavuje cílový stav, nepřepíná. */</em>
+    suspend fun setWatchlisted(id: TitleId, wanted: Boolean): Outcome&lt;Unit&gt;
+    <em>/**
+     * Odebere titul z historie i z pokračování, platí i pro dokoukané. Idempotentní.
+     * U epizody i seriálu zapomene celý seriál, tedy i zhlédnuté díly.
+     */</em>
+    suspend fun removeFromHistory(id: TitleId): Outcome&lt;Unit&gt;
+}
+
+data class Library(val inProgress: List&lt;TitleCard&gt;, val watchlist: List&lt;TitleCard&gt;, val finished: List&lt;TitleCard&gt;)
+
+<em>// ───────────────────────────── přehrávání ─────────────────────────────</em>
+
+interface PlaybackPort {
+    <em>/** Připraví vše, co přehrávač potřebuje. Volbu zvuku, kvality a titulků podle nastavení dělá backend. */</em>
+    suspend fun open(id: TitleId, start: StartAt): Outcome&lt;PlaybackSession&gt;
+    <em>/**
+     * Jiný zvuk nebo kvalita. Vrací celou session se stejným id a pozicí.
+     * Když je zvolený jazyk ve stejném souboru, url zůstane a změní se jen audioLanguage:
+     * přehrávač přepne stopu a nic nenačítá znovu.
+     */</em>
+    suspend fun selectVariant(session: PlaybackId, variantId: String): Outcome&lt;PlaybackSession&gt;
+    <em>/** Nový zdroj, když adresa vyprší nebo přehrávač selže. UI zkusí jednou samo. */</em>
+    suspend fun refresh(session: PlaybackId): Outcome&lt;PlaybackSession&gt;
+    <em>/** Nečeká na síť a neselže. Backend slučuje, řadí a po obnovení sítě doručí poslední stav. */</em>
+    fun report(session: PlaybackId, event: PlaybackEvent)
+}
+
+enum class StartAt { RESUME, BEGINNING }
+
+data class PlaybackSession(
+    val id: PlaybackId,
+    val title: TitleCard,
+    val source: MediaSource,
+    val startPositionMs: Long,
+    <em>/** Vždy aspoň jedna. UI výběr ukáže, až když jsou aspoň dvě. */</em>
+    val variants: List&lt;Variant&gt;,
+    val selectedVariantId: String,
+    val subtitles: List&lt;Subtitle&gt;,
+    val selectedSubtitleId: String?,
+    val creditsStartMs: Long? = null,
+    val next: TitleCard? = null,
+)
+
+data class MediaSource(
+    val url: String,
+    val mimeType: String? = null,
+    val headers: Map&lt;String, String&gt; = emptyMap(),
+    <em>/** Stopa, kterou má přehrávač v souboru vybrat. null = v souboru není z čeho vybírat. */</em>
+    val audioLanguage: Language? = null,
+)
+
+<em>/** Jedna volba pro diváka: zvuk a kvalita. Soubor s více jazyky dá jednu volbu za každý jazyk. */</em>
+data class Variant(
+    val id: String,
+    val audio: Language? = null,          <em>// null = zdroj jazyk neuvádí</em>
+    val quality: Quality? = null,         <em>// z rozměrů obrazu; null = zdroj je neuvádí</em>
+    val qualityLabel: String? = null,     <em>// jen k zobrazení, když quality chybí</em>
+)
+
+<em>/** url vede na UTF-8 SRT nebo VTT, kódování převádí server. label je vždy vyplněný. */</em>
+data class Subtitle(val id: String, val language: Language, val label: String, val url: String, val mimeType: String)
+
+sealed interface PlaybackEvent {
+    val positionMs: Long
+    data class Started(override val positionMs: Long) : PlaybackEvent
+    <em>/** Každých 30 s a při každém pozastavení. */</em>
+    data class Position(override val positionMs: Long, val durationMs: Long) : PlaybackEvent
+    data class Stopped(override val positionMs: Long, val durationMs: Long) : PlaybackEvent
+    data class Completed(override val positionMs: Long) : PlaybackEvent
+}
+
+<em>// ───────────────────────────── server, párování a nastavení ─────────────────────────────</em>
+
+interface SessionPort {
+    val state: StateFlow&lt;SessionState&gt;
+    <em>/** Servery v domácí síti (mDNS). Emituje vždy celý seznam, prázdný = zatím nic. Zrušení sběru hledání ukončí. */</em>
+    fun findServers(): Flow&lt;List&lt;ServerInfo&gt;&gt;
+    <em>/** Ověří adresu přes GET /health a uloží ji. Pro nalezený server i ruční adresu. Neúspěch stav nemění. */</em>
+    suspend fun connect(address: String): Outcome&lt;ServerInfo&gt;
+    <em>/** Jen ve stavu Unpaired. Zrušení sběru párování ukončí a kód přestane platit. */</em>
+    fun pairWithPhone(): Flow&lt;PairingState&gt;
+    <em>/** Odpojí tuto televizi. Token smaže i tehdy, když server neodpovídá. Server zůstane uložený. */</em>
+    suspend fun unpair(): Outcome&lt;Unit&gt;
+}
+
+data class ServerInfo(val address: String, val name: String)
+
+<em>/** Na odpověď 401 backend sám přejde do Unpaired a volání vrátí DEVICE_REVOKED. */</em>
+sealed interface SessionState {
+    <em>/** Televize nezná server. UI začne hledáním. */</em>
+    data object NoServer : SessionState
+    <em>/** Server známe, televize na něm není spárovaná. */</em>
+    data class Unpaired(val server: ServerInfo) : SessionState
+    <em>/** Nedostupný server tenhle stav neruší. */</em>
+    data class Paired(val server: ServerInfo, val deviceName: String) : SessionState
+}
+
+sealed interface PairingState {
+    data object Preparing : PairingState
+    <em>/** url je stránka na domácím serveru. Po vypršení kódu přijde nové Waiting, není to chyba. */</em>
+    data class Waiting(val url: String, val code: String, val expiresAtEpochMs: Long) : PairingState
+    data object Verifying : PairingState
+    data object Done : PairingState
+    data class Failed(val error: BackendError) : PairingState
+}
+
+interface PreferencesPort {
+    val playback: StateFlow&lt;PlaybackPreferences&gt;
+    suspend fun update(value: PlaybackPreferences)
+}
+
+data class PlaybackPreferences(
+    val maxQuality: Quality = Quality.FHD,
+    val audioOrder: List&lt;Language&gt; = listOf(Language("cs"), Language("sk"), Language("en")),
+    val subtitlesWhenForeign: Boolean = true,
+    val autoplayNext: Boolean = true,
+    <em>/** Jen se SERVER_LOCATION. */</em>
+    val serverLocation: Int? = null,
+)
+</code></pre></div></figure></div></div></section></main>
+<script src="prototype/icons.js"></script><script src="prototype/art.js"></script><script src="prototype/mock-backend.js"></script><script src="prototype/proto.js"></script><script src="prototype/shell.js"></script>
+<script>{document.querySelectorAll('[data-art]').forEach(e=>{const[s,n]=e.dataset.art.split(',');e.querySelector('.pic').style.backgroundImage=ART.poster({scene:s,seed:+n})});const b=document.getElementById('copy');b.onclick=async()=>{try{await navigator.clipboard.writeText(document.getElementById('kt').textContent);b.textContent='Zkopírováno'}catch{b.textContent='Kopírování se nepovedlo, označte text ručně'}setTimeout(()=>{b.textContent='Kopírovat TvBackend.kt'},2500)}}</script>
+</body></html>
