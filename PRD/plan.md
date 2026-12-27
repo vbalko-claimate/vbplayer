@@ -27,7 +27,7 @@ vbplayer/
 
 ### 0. Příprava
 Repozitář, sestavení aplikace i serveru, CI.
-**Stav 27. 12. 2026:** `:contract` se překládá a prázdná aplikace běží v emulátoru Google TV (Android 36). CI je napsané, zbývá jeho první běh na GitHubu.
+**Hotovo 27. 12. 2026:** `:contract` se překládá, prázdná aplikace běží v emulátoru Google TV (Android 36) a CI na GitHubu prošlo.
 **Hotovo, když** se `:contract` přeloží, prázdná aplikace se spustí v emulátoru a CI projde.
 
 ### 1. Kontrakt
