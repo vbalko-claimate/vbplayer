@@ -19,7 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 // ───────────────────────────── vstupní bod ─────────────────────────────
 
 interface TvBackend {
-    /** Platí ve stavu Paired. Dřív server neznáme a schopnosti jsou prázdné, proto je UI čte až po spárování. */
+    /** Schopnosti jsou známé předem; aplikace nečeká na žádné připojení. */
     val contract: ContractInfo
     val session: SessionPort
     val catalog: CatalogPort
@@ -33,8 +33,8 @@ data class ContractInfo(val major: Int, val minor: Int, val capabilities: Set<Ca
 
 /** Co backend umí navíc. UI podle toho prvek ukáže, nebo vynechá; nikdy ho nenechá nefunkční. */
 enum class Capability {
-    // umí server sám
-    WATCHLIST, WATCH_PROGRESS, PROFILES, SERVER_LOCATION, CREDITS_MARKER,
+    // umí místní backend sám
+    WATCHLIST, WATCH_PROGRESS, PROFILES, CREDITS_MARKER,
     // odvozené ze schopností adaptéru, známé předem a neměnné
     BROWSE_BY_GENRE, BROWSE_BY_LETTER, BROWSE_BY_YEAR, BROWSE_SORT, SIMILAR_TITLES,
     SUBTITLES, AUDIO_TRACKS, QUALITY_SELECTION,
@@ -57,16 +57,16 @@ data class BackendError(val code: ErrorCode, val diagnostic: String? = null, val
 
 enum class ErrorCode(val retryable: Boolean) {
     OFFLINE(true),                // televize nemá síť
-    TIMEOUT(true),                // server neodpověděl včas
-    SERVER_UNREACHABLE(true),     // domácí server neodpovídá nebo není v síti
-    SERVICE_DOWN(true),           // 502: zdroj je dole nebo vrátil neplatnou odpověď
-    SOURCE_DENIED(false),         // 403: zdroj odmítl celý účet, opraví správce
-    DEVICE_REVOKED(false),        // 401: televize není spárovaná, spárovat znovu
-    NOT_FOUND(false),             // 404: titul zmizel
-    NO_STREAM(false),             // 422: titul existuje, nejde přehrát
-    RATE_LIMITED(true),           // 429: moc dotazů, zkusit za retryAfterMs
-    UNSUPPORTED(false),           // 501: chybí Capability
-    INTERNAL(true),               // 500: chyba serveru, hlásit
+    TIMEOUT(true),                // zdroj neodpověděl včas
+    SERVICE_DOWN(true),           // zdroj je dole nebo vrátil neplatnou odpověď
+    AUTH_REQUIRED(false),         // akce vyžaduje přihlášení ke zdroji
+    AUTH_FAILED(false),           // špatné jméno nebo heslo ke zdroji
+    SOURCE_DENIED(false),         // zdroj odmítl celý účet
+    NOT_FOUND(false),             // titul zmizel
+    NO_STREAM(false),             // titul existuje, nejde přehrát
+    RATE_LIMITED(true),           // moc dotazů, zkusit za retryAfterMs
+    UNSUPPORTED(false),           // chybí Capability
+    INTERNAL(true),               // chyba backendu, hlásit
 }
 
 // ───────────────────────────── modely ─────────────────────────────
@@ -140,6 +140,9 @@ interface CatalogPort {
 
     suspend fun detail(id: TitleId): Outcome<TitleDetail>
     suspend fun similar(id: TitleId): Outcome<List<TitleCard>>
+
+    /** Zahodí uložená metadata. Knihovny, účtu ani nastavení se netýká. */
+    suspend fun clearCache()
 }
 
 data class Shelf(
@@ -187,6 +190,7 @@ enum class SortDirection { ASC, DESC }
 
 // ───────────────────────────── knihovna diváka ─────────────────────────────
 
+/** Vše je uložené v zařízení včetně karet k zobrazení, proto funguje i bez sítě a při výpadku zdroje. */
 interface LibraryPort {
     fun library(): Flow<Outcome<Library>>
     /** Idempotentní: nastavuje cílový stav, nepřepíná. */
@@ -196,6 +200,8 @@ interface LibraryPort {
      * U epizody i seriálu zapomene celý seriál, tedy i zhlédnuté díly.
      */
     suspend fun removeFromHistory(id: TitleId): Outcome<Unit>
+    /** Zapomene všechno rozkoukané i dokoukané. Chci vidět zůstane. */
+    suspend fun clearHistory(): Outcome<Unit>
 }
 
 data class Library(val inProgress: List<TitleCard>, val watchlist: List<TitleCard>, val finished: List<TitleCard>)
@@ -249,7 +255,7 @@ data class Variant(
     val qualityLabel: String? = null,     // jen k zobrazení, když quality chybí
 )
 
-/** url vede na UTF-8 SRT nebo VTT, kódování převádí server. label je vždy vyplněný. */
+/** url vede na UTF-8 SRT nebo VTT, kódování převádí backend. label je vždy vyplněný. */
 data class Subtitle(val id: String, val language: Language, val label: String, val url: String, val mimeType: String)
 
 sealed interface PlaybackEvent {
@@ -261,42 +267,20 @@ sealed interface PlaybackEvent {
     data class Completed(override val positionMs: Long) : PlaybackEvent
 }
 
-// ───────────────────────────── server, párování a nastavení ─────────────────────────────
+// ───────────────────────────── účet a nastavení ─────────────────────────────
 
 interface SessionPort {
     val state: StateFlow<SessionState>
-    /** Servery v domácí síti (mDNS). Emituje vždy celý seznam, prázdný = zatím nic. Zrušení sběru hledání ukončí. */
-    fun findServers(): Flow<List<ServerInfo>>
-    /**
-     * Ověří adresu přes GET /health a uloží ji. Pro nalezený server i ruční adresu. Neúspěch stav nemění.
-     * Veřejný health název neprozradí: u ruční adresy je v name adresa a skutečný název přijde se spárováním.
-     */
-    suspend fun connect(address: String): Outcome<ServerInfo>
-    /** Jen ve stavu Unpaired. Zrušení sběru párování ukončí a kód přestane platit. */
-    fun pairWithPhone(): Flow<PairingState>
-    /** Odpojí tuto televizi. Token smaže i tehdy, když server neodpovídá. Server zůstane uložený. */
-    suspend fun unpair(): Outcome<Unit>
+    /** Volitelné přihlášení ke zdroji. Údaje zůstávají jen v tomto zařízení a nikdy se nelogují. */
+    suspend fun signIn(user: String, password: CharArray): Outcome<Unit>
+    /** Smaže uložené údaje. Funguje i bez sítě, historie a Chci vidět zůstanou. */
+    suspend fun signOut()
 }
 
-data class ServerInfo(val address: String, val name: String)
-
-/** Na odpověď 401 backend sám přejde do Unpaired a volání vrátí DEVICE_REVOKED. */
 sealed interface SessionState {
-    /** Televize nezná server. UI začne hledáním. */
-    data object NoServer : SessionState
-    /** Server známe, televize na něm není spárovaná. */
-    data class Unpaired(val server: ServerInfo) : SessionState
-    /** Nedostupný server tenhle stav neruší. */
-    data class Paired(val server: ServerInfo, val deviceName: String) : SessionState
-}
-
-sealed interface PairingState {
-    data object Preparing : PairingState
-    /** url je stránka na domácím serveru. Po vypršení kódu přijde nové Waiting, není to chyba. */
-    data class Waiting(val url: String, val code: String, val expiresAtEpochMs: Long) : PairingState
-    data object Verifying : PairingState
-    data object Done : PairingState
-    data class Failed(val error: BackendError) : PairingState
+    /** Bez účtu ke zdroji: veřejný katalog a volně dostupné streamy fungují. */
+    data object Guest : SessionState
+    data class SignedIn(val displayName: String) : SessionState
 }
 
 interface PreferencesPort {
@@ -309,6 +293,4 @@ data class PlaybackPreferences(
     val audioOrder: List<Language> = listOf(Language("cs"), Language("sk"), Language("en")),
     val subtitlesWhenForeign: Boolean = true,
     val autoplayNext: Boolean = true,
-    /** Jen se SERVER_LOCATION. */
-    val serverLocation: Int? = null,
 )

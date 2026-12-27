@@ -3,7 +3,7 @@ plugins {
 }
 
 android {
-    namespace = "app.vbplayer.backend.http"
+    namespace = "app.vbplayer.backend.sosac"
     compileSdk {
         version = release(libs.versions.compileSdk.get().toInt()) {
             minorApiLevel = libs.versions.compileSdkMinor.get().toInt()
@@ -19,5 +19,5 @@ android {
 }
 
 dependencies {
-    api(project(":contract"))
+    implementation(project(":backend-direct"))
 }

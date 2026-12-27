@@ -6,7 +6,7 @@
   const MIN = 60000;
   const ok = (value, stale = false) => ({ ok: true, value, stale });
   // kód → jde zkusit znovu; stejné pořadí a hodnoty jako ErrorCode v Kotlinu
-  const ERRORS = { OFFLINE: true, TIMEOUT: true, SERVER_UNREACHABLE: true, SERVICE_DOWN: true, SOURCE_DENIED: false, DEVICE_REVOKED: false, NOT_FOUND: false, NO_STREAM: false, RATE_LIMITED: true, UNSUPPORTED: false, INTERNAL: true };
+  const ERRORS = { OFFLINE: true, TIMEOUT: true, SERVICE_DOWN: true, AUTH_REQUIRED: false, AUTH_FAILED: false, SOURCE_DENIED: false, NOT_FOUND: false, NO_STREAM: false, RATE_LIMITED: true, UNSUPPORTED: false, INTERNAL: true };
   const err = (code) => ({ code, retryable: ERRORS[code], diagnostic: 'mock', retryAfterMs: code === 'RATE_LIMITED' ? 5000 : null });
   const fail = (code) => ({ ok: false, error: err(code) });
   const fold = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -14,7 +14,6 @@
   const G = Object.fromEntries(GENRES);
   const SORTS = { RecentlyAdded: ['ADDED', 'DESC'], TopRated: ['RATING', 'DESC'], ByTitle: ['TITLE', 'ASC'], ByYear: ['YEAR', 'DESC'] };
   const LANG_LABEL = { cs: 'Čeština', sk: 'Slovenština', en: 'Angličtina' };
-  const SERVERS = [{ address: 'https://doma.example', name: 'Domácí server' }, { address: 'https://chata.example', name: 'Server na chatě' }];
 
   // ---- převod dat adaptéru (kontrakt adaptéru 1.3) na volby pro diváka
   const Q = ['SD', 'HD', 'FHD', 'UHD'];
@@ -104,17 +103,15 @@ Spis Meridian|2026|1|8|49|desert|crime,thriller|7.2|Archivářka najde vlastní 
     find('m16').progress = { type: 'Finished' }; find('m4').progress = { type: 'Finished' };
 
     const wait = (ms) => new Promise((r) => setTimeout(r, ms * factor * (scenario === 'slow' ? 5 : 1)));
-    // co by server odpověděl místo dat; null = všechno běží
-    const blocked = () => (scenario === 'offline' ? 'OFFLINE' : scenario === 'unreachable' || session.value.type === 'NoServer' ? 'SERVER_UNREACHABLE' : session.value.type !== 'Paired' ? 'DEVICE_REVOKED' : null);
-    /** Server odpověděl 401: televize token zahodí a přejde do Unpaired. */
-    const revoke = () => { scenario = 'normal'; session.set({ type: 'Unpaired', server: session.value.server }); };
     const clone = (x) => (x === undefined ? x : JSON.parse(JSON.stringify(x)));
-    const net = async (ms, fn) => { await wait(ms); if (scenario === 'revoked' && paired()) revoke(); const b = blocked(); return b ? fail(b) : fn(); };
+    /** Co by zdroj vrátil místo dat; null = všechno běží. */
+    const failure = () => (scenario === 'offline' ? 'OFFLINE' : scenario === 'down' ? 'SERVICE_DOWN' : null);
+    const net = async (ms, fn) => { await wait(ms); const b = failure(); return b ? fail(b) : fn(); };
+    /** Místní data: na síti ani na zdroji nezávisí. */
+    const local = async (ms, fn) => { await wait(ms); return fn(); };
     const state = (init) => { let v = init; const subs = new Set(); return { get value() { return v; }, set(n) { v = n; subs.forEach((f) => f(n)); }, observe(f) { subs.add(f); f(v); return () => subs.delete(f); } }; };
-    const paired = () => session.value.type === 'Paired';
-    const PAIRED = { type: 'Paired', server: SERVERS[0], deviceName: 'Obývák' };
-    const session = state(PAIRED);
-    const prefs = state({ maxQuality: 'FHD', audioOrder: ['cs', 'sk', 'en'], subtitlesWhenForeign: true, autoplayNext: true, serverLocation: null });
+    const session = state({ type: 'Guest' });
+    const prefs = state({ maxQuality: 'FHD', audioOrder: ['cs', 'sk', 'en'], subtitlesWhenForeign: true, autoplayNext: true });
     const libSubs = new Set();
     /** Ven jdou jen pole z kontraktu. */
     const view = (t) => { const { genreIds, added, touched, files, ...card } = t; return clone(card); };
@@ -156,7 +153,7 @@ Spis Meridian|2026|1|8|49|desert|crime,thriller|7.2|Archivářka najde vlastní 
         const fill = (d) => { const items = d[5]().map(view); put(d[0], items.length ? { type: 'Ready', items } : { type: 'Empty' }); };
         const load = async (d) => {
           await wait(d[4]); if (!live) return;
-          if (blocked()) return put(d[0], { type: 'Failed', error: err(blocked()) });
+          if (failure()) return put(d[0], { type: 'Failed', error: err(failure()) });
           if (scenario === 'partial' && d[0] === 'new-episodes' && shelfBroken) return put(d[0], { type: 'Failed', error: err('SERVICE_DOWN') });
           fill(d);
         };
@@ -193,12 +190,11 @@ Spis Meridian|2026|1|8|49|desert|crime,thriller|7.2|Archivářka najde vlastní 
     // schopnosti adaptéru → Capability
     const ad = { genre: true, letter: true, year: true, sort: true, similar: true, subtitles: true, audioLanguages: true, qualitySelection: true, ...opts.adapter };
     const derived = { genre: 'BROWSE_BY_GENRE', letter: 'BROWSE_BY_LETTER', year: 'BROWSE_BY_YEAR', sort: 'BROWSE_SORT', similar: 'SIMILAR_TITLES', subtitles: 'SUBTITLES', audioLanguages: 'AUDIO_TRACKS', qualitySelection: 'QUALITY_SELECTION' };
-    const host = (a) => a.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/$/, '');
 
     return {
       contract: { major: 1, minor: 0, capabilities: ['WATCHLIST', 'WATCH_PROGRESS', 'CREDITS_MARKER', ...Object.keys(derived).filter((k) => ad[k]).map((k) => derived[k])] },
       catalog: {
-        home, async retryShelf(id) { homeSubs.forEach((h) => h.retry(id)); },
+        home, async clearCache() { await wait(60); }, async retryShelf(id) { homeSubs.forEach((h) => h.retry(id)); },
         genres: () => net(60, () => ok(GENRES.map(([id, label]) => ({ id, label })))),
         browse: (q, after = null) => net(380, () => { const l = queryItems(q); const from = after ? +after : 0; const next = from + 12 < l.length ? String(from + 12) : null; return ok({ items: l.slice(from, from + 12).map(view), next, total: l.length }); }),
         search: (text) => net(260, () => { const q = fold(text.trim()); if (!q) return ok([]); const score = (t) => { const f = fold(t.title); return f === q ? 4 : f.startsWith(q) ? 3 : f.split(' ').some((w) => w.startsWith(q)) ? 2 : f.includes(q) ? 1 : 0; }; return ok(all().map((t) => [score(t), t]).filter((x) => x[0]).sort((a, b) => b[0] - a[0] || (b[1].rating ?? 0) - (a[1].rating ?? 0)).map((x) => view(x[1]))); }),
@@ -206,20 +202,21 @@ Spis Meridian|2026|1|8|49|desert|crime,thriller|7.2|Archivářka najde vlastní 
         similar: (id) => net(520, () => { const t = find(id); if (!t) return fail('NOT_FOUND'); return ok(all().filter((x) => x.id !== id && (x.kind === t.kind)).sort((a, b) => b.genreIds.filter((g) => t.genreIds.includes(g)).length - a.genreIds.filter((g) => t.genreIds.includes(g)).length).slice(0, 10).map(view)); }),
       },
       library: {
-        library: () => ({ observe(cb) { let live = true; const f = (v) => live && cb(clone(v)); wait(260).then(() => { if (!live) return; libSubs.add(f); f(blocked() ? fail(blocked()) : ok(lib())); }); return () => { live = false; libSubs.delete(f); }; } }),
-        setWatchlisted: (id, wanted) => net(180, () => { const t = find(id); if (!t) return fail('NOT_FOUND'); t.watchlisted = wanted; emitLib(); return ok(null); }),
-        removeFromHistory: (id) => net(180, () => { const t = find(id); if (!t) return fail('NOT_FOUND'); const sid = t.kind === 'SERIES' ? id : t.episode?.seriesId; (sid ? eps(sid) : [t]).forEach((x) => { x.progress = { type: 'None' }; delete x.touched; }); emitLib(); return ok(null); }),
+        library: () => ({ observe(cb) { let live = true; const f = (v) => live && cb(clone(v)); wait(260).then(() => { if (!live) return; libSubs.add(f); f(ok(lib())); }); return () => { live = false; libSubs.delete(f); }; } }),
+        setWatchlisted: (id, wanted) => local(60, () => { const t = find(id); if (!t) return fail('NOT_FOUND'); t.watchlisted = wanted; emitLib(); return ok(null); }),
+        removeFromHistory: (id) => local(60, () => { const t = find(id); if (!t) return fail('NOT_FOUND'); const sid = t.kind === 'SERIES' ? id : t.episode?.seriesId; (sid ? eps(sid) : [t]).forEach((x) => { x.progress = { type: 'None' }; delete x.touched; }); emitLib(); return ok(null); }),
+        clearHistory: () => local(60, () => { [...db.movies, ...db.series.flatMap((x) => eps(x.id))].forEach((x) => { x.progress = { type: 'None' }; delete x.touched; }); emitLib(); return ok(null); }),
       },
       playback: {
         open: (id, start) => net(650, () => {
-          const t = find(id); if (!t) return fail('NOT_FOUND'); const refuse = { nostream: 'NO_STREAM', denied: 'SOURCE_DENIED', limited: 'RATE_LIMITED' }[scenario]; if (refuse) return fail(refuse); if (t.kind === 'SERIES') return fail('NO_STREAM');
+          const t = find(id); if (!t) return fail('NOT_FOUND'); const refuse = { nostream: 'NO_STREAM', denied: 'SOURCE_DENIED', limited: 'RATE_LIMITED', auth: session.value.type === 'Guest' && 'AUTH_REQUIRED', authfail: 'AUTH_FAILED' }[scenario]; if (refuse) return fail(refuse); if (t.kind === 'SERIES') return fail('NO_STREAM');
           const pos = start === 'RESUME' && t.progress.type === 'Partial' ? t.progress.positionMs : 0, urls = {}, s = makeSession('p' + (++seq), t, pos, null, urls);
           sessions.set(s.id, { t, urls, pos, variantId: s.selectedVariantId }); return ok(s);
         }),
         selectVariant: (sid, variantId) => net(420, () => { const s = sessions.get(sid); if (!s) return fail('NOT_FOUND'); if (!optionsOf(s.t).some((v) => v.id === variantId)) return fail('NO_STREAM'); s.variantId = variantId; return ok(makeSession(sid, s.t, s.pos, variantId, s.urls)); }),
         refresh: (sid) => net(420, () => { const s = sessions.get(sid); if (!s) return fail('NOT_FOUND'); s.urls = {}; return ok(makeSession(sid, s.t, s.pos, s.variantId, s.urls)); }),
         report(sid, e) {
-          const s = sessions.get(sid); if (!s) return; s.pos = e.positionMs; if (!paired() || e.type === 'Started') return;
+          const s = sessions.get(sid); if (!s) return; s.pos = e.positionMs; if (e.type === 'Started') return;
           const d = s.t.durationMs; s.t.touched = Date.now();
           if (e.type === 'Completed' || e.positionMs > d - 60000) s.t.progress = { type: 'Finished' };
           else if (e.positionMs >= 10000) s.t.progress = { type: 'Partial', positionMs: e.positionMs, durationMs: d };
@@ -228,29 +225,14 @@ Spis Meridian|2026|1|8|49|desert|crime,thriller|7.2|Archivářka najde vlastní 
       },
       session: {
         state: session,
-        findServers: () => ({ observe(cb) {
-          let live = true; const found = { servers: 2, noservers: 0, offline: 0 }[scenario] ?? 1; cb([]);
-          (async () => { for (let n = 1; n <= found; n++) { await wait(n === 1 ? 700 : 300); if (!live) return; cb(clone(SERVERS.slice(0, n))); } })();
-          return () => { live = false; };
-        } }),
-        async connect(address) {
-          await wait(400); if (scenario === 'offline') return fail('OFFLINE');
-          const server = SERVERS.find((x) => host(x.address) === host(address)); if (!server || scenario === 'unreachable') return fail('SERVER_UNREACHABLE');
-          session.set({ type: 'Unpaired', server }); return ok(clone(server));
-        },
-        pairWithPhone: () => ({ observe(cb) { let live = true; const emit = (x) => live && cb(x); emit({ type: 'Preparing' }); (async () => {
-          await wait(400); if (!live) return; const b = scenario === 'offline' || scenario === 'unreachable' || session.value.type === 'NoServer' ? blocked() : session.value.type === 'Paired' ? 'INTERNAL' : null; if (b) return emit({ type: 'Failed', error: err(b) });
-          const { server } = session.value, waiting = (code, ttl) => emit({ type: 'Waiting', url: server.address + '/tv', code, expiresAtEpochMs: Date.now() + ttl });
-          if (scenario === 'expired') { waiting('1593', 500); await wait(500); } // kód vypršel, přijde nový
-          waiting('4827', 5 * MIN); await wait(6000); emit({ type: 'Verifying' }); await wait(900); if (!live) return;
-          session.set({ ...PAIRED, server }); emit({ type: 'Done' }); })(); return () => { live = false; }; } }),
-        async unpair() { if (scenario !== 'offline' && scenario !== 'unreachable') await wait(180); if (paired()) session.set({ type: 'Unpaired', server: session.value.server }); return ok(null); },
+        signIn: (user, password) => net(300, () => { const good = user.trim() && password.length; if (Array.isArray(password)) password.fill(''); if (!good || scenario === 'authfail') return fail('AUTH_FAILED'); session.set({ type: 'SignedIn', displayName: user.trim() }); return ok(null); }),
+        async signOut() { session.set({ type: 'Guest' }); },
       },
       preferences: { playback: prefs, async update(v) { prefs.set(clone(v)); } },
       /* mimo kontrakt, jen pro prototyp a testy */
       _demo: { setScenario(x) {
-        scenario = x; shelfBroken = true; const want = { unpaired: 'Unpaired', expired: 'Unpaired', noserver: 'NoServer', servers: 'NoServer', noservers: 'NoServer' }[x] || 'Paired';
-        if (session.value.type !== want) session.set(want === 'NoServer' ? { type: want } : want === 'Unpaired' ? { type: want, server: SERVERS[0] } : PAIRED);
+        scenario = x; shelfBroken = true;
+        session.set(x === 'signedin' ? { type: 'SignedIn', displayName: 'Divák' } : { type: 'Guest' });
       }, get scenario() { return scenario; } },
     };
   }

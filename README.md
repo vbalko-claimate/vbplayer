@@ -1,15 +1,13 @@
 # VBPlayer
 
-Aplikace pro Google TV a malý domácí server. Divák hledá, prochází a přehrává filmy a seriály ze zdroje, ke kterému má vlastní přístup.
+Aplikace pro Google TV / Chromecast s Google TV, která se připojuje **přímo ke zdroji obsahu** – bez domácího serveru a bez párování. Divák hledá, prochází a přehrává filmy a seriály ze zdroje, ke kterému má vlastní přístup.
 
 | Složka | Obsah |
 |---|---|
 | [PRD](PRD) | [zadání](PRD/zadani.md), [plán](PRD/plan.md), [návrh rozhraní a prototyp](PRD/design/README.md) |
-| [api](api/README.md) | `openapi.yaml`, příklady, falešný server a pravidla kontraktu přes HTTP |
-| [tv](tv) | aplikace: `contract`, `tv-ui`, `backend-http`, `backend-fake`, `app` |
-| [server](server) | domácí server v TypeScriptu |
+| [tv](tv) | aplikace: `contract`, `tv-ui`, `backend-direct`, `backend-sosac`, `backend-fake`, `app` |
 
-Stav: hotové etapy 0 a 1. API je popsané a ověřené falešným serverem, aplikace je zatím prázdná a skutečný server umí jen `GET /api/v1/health`.
+Stav: hotové etapy 0 a 1. Kontrakt UI a prototyp jsou v přímém režimu bez serveru, aplikace je zatím prázdná a moduly `:backend-direct` a `:backend-sosac` čekají na implementaci v etapách 2 a 3. Historie, oblíbené, nastavení a volitelný účet ke zdroji zůstávají jen v zařízení.
 
 ## Sestavení
 
@@ -17,18 +15,6 @@ Aplikace potřebuje JDK 21 a Android SDK (`ANDROID_HOME`):
 
 ```bash
 cd tv && ./gradlew build
-```
-
-Server potřebuje Node.js 24 nebo novější:
-
-```bash
-cd server && npm ci && npm run check && npm test
-```
-
-API potřebuje také jen Node.js:
-
-```bash
-cd api && npm ci && npm test
 ```
 
 Návrh a kontraktní testy potřebují Node.js a Google Chrome:

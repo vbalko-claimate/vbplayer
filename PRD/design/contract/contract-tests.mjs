@@ -6,18 +6,16 @@ import { readFileSync } from 'node:fs';
 import '../prototype/mock-backend.js';
 
 const kt = readFileSync(new URL('./TvBackend.kt', import.meta.url), 'utf8');
-/** Jiný backend dodá ten, kdo test spouští: api/test/contract-http.test.mjs tu pouští stejná pravidla přes HTTP. */
-const make = globalThis.CONTRACT_BACKEND ?? (async (scenario = 'normal', opts = {}) => { const b = MockBackend.create({ latency: 0.01, ...opts }); b._demo.setScenario(scenario); return b; });
+const make = async (scenario = 'normal', opts = {}) => { const b = MockBackend.create({ latency: 0.01, ...opts }); b._demo.setScenario(scenario); return b; };
 const until = (flow, done, ms = 3000) => new Promise((res, rej) => { const seen = []; let off; const t = setTimeout(() => { off?.(); rej(new Error('flow nedoběhl')); }, ms); const cb = (v) => { seen.push(v); if (done(v)) { clearTimeout(t); queueMicrotask(() => off?.()); res(seen); } }; off = flow.observe(cb); });
 const settled = (l) => l.every((s) => s.content.type !== 'Loading');
 const val = (o) => { assert.equal(o.ok, true, JSON.stringify(o)); return o.value; };
 const code = async (p) => { const o = await p; assert.equal(o.ok, false, JSON.stringify(o)); return o.error.code; };
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const pages = async (c, q) => { const l = []; let cur = null, p; do { p = val(await c.browse(q, cur)); l.push(...p.items); cur = p.next; } while (cur); return { list: l, total: p.total }; };
 const all = { concurrency: true };
 
 test('Domů: pořadí řad je dané první emisí a už se nemění', all, async () => {
-  for (const sc of ['normal', 'partial', 'offline', 'unreachable', 'unpaired']) {
+  for (const sc of ['normal', 'partial', 'offline', 'down']) {
     const seen = await until((await make(sc)).catalog.home(), settled);
     const order = seen[0].map((s) => s.id).join();
     seen.forEach((e) => assert.equal(e.map((s) => s.id).join(), order));
@@ -36,7 +34,7 @@ test('Domů: retryShelf opraví právě tu jednu řadu', all, async () => {
 });
 test('Offline: každé volání vrátí OFFLINE, nic nevyhodí a nevrátí prázdno', all, async () => {
   const b = await make('offline'); const c = b.catalog;
-  for (const o of await Promise.all([c.genres('MOVIE'), c.browse({ kind: 'MOVIE', filter: { type: 'All' }, sort: 'RecentlyAdded' }), c.search('maj'), c.detail('m1'), c.similar('m1'), b.library.setWatchlisted('m1', true), b.library.removeFromHistory('m1'), b.playback.open('m1', 'RESUME'), b.session.connect('doma.example')])) {
+  for (const o of await Promise.all([c.genres('MOVIE'), c.browse({ kind: 'MOVIE', filter: { type: 'All' }, sort: 'RecentlyAdded' }), c.search('maj'), c.detail('m1'), c.similar('m1'), b.playback.open('m1', 'RESUME'), b.session.signIn('u', ['p'])])) {
     assert.equal(o.ok, false); assert.equal(o.error.code, 'OFFLINE'); assert.equal(o.error.retryable, true);
   }
 });
@@ -168,45 +166,36 @@ test('Přehrávání: report se propíše do pokračování, dokoukání posune 
   assert.equal(val(await b.playback.open('s1e3-8', 'RESUME')).next, null);
 });
 test('Přehrávání: chyby zdroje mají vlastní kódy', all, async () => {
-  for (const [sc, c, retry] of [['nostream', 'NO_STREAM', false], ['denied', 'SOURCE_DENIED', false], ['limited', 'RATE_LIMITED', true]]) {
+  for (const [sc, c, retry] of [['nostream', 'NO_STREAM', false], ['denied', 'SOURCE_DENIED', false], ['limited', 'RATE_LIMITED', true], ['auth', 'AUTH_REQUIRED', false], ['authfail', 'AUTH_FAILED', false]]) {
     const b = await make(sc), o = await b.playback.open('m1', 'RESUME'); assert.equal(o.error.code, c); assert.equal(o.error.retryable, retry); assert.equal(o.error.retryAfterMs > 0, c === 'RATE_LIMITED');
-    val(await b.catalog.detail('m1')); assert.equal(b.session.state.value.type, 'Paired'); // procházet jde dál
+    val(await b.catalog.detail('m1')); assert.equal(b.session.state.value.type, 'Guest'); // procházet jde dál
   }
 });
-test('Hledání serveru: nejdřív prázdno, pak vždy celý seznam', all, async () => {
-  const one = await until((await make('noserver')).session.findServers(), (l) => l.length === 1); assert.deepEqual(one[0], []);
-  const two = await until((await make('servers')).session.findServers(), (l) => l.length === 2); assert.equal(two.at(-1)[0].address, two.at(-2)[0].address); two.at(-1).forEach((x) => assert.ok(x.address && x.name));
-  const none = []; const off = (await make('noservers')).session.findServers().observe((l) => none.push(l)); await sleep(60); off(); assert.deepEqual(none, [[]]);
-  const cut = []; (await make('servers')).session.findServers().observe((l) => cut.push(l))(); await sleep(60); assert.equal(cut.length, 1);
+test('Účet: host je výchozí, přihlášení zůstává jen v zařízení', all, async () => {
+  const b = await make(); assert.deepEqual(b.session.state.value, { type: 'Guest' });
+  assert.equal(await code(b.session.signIn('', [])), 'AUTH_FAILED'); assert.deepEqual(b.session.state.value, { type: 'Guest' });
+  val(await b.session.signIn('divak', ['tajne'])); assert.deepEqual(b.session.state.value, { type: 'SignedIn', displayName: 'divak' });
+  await b.session.signOut(); assert.deepEqual(b.session.state.value, { type: 'Guest' });
+  // lokální knihovna funguje i bez účtu
+  val(await b.library.setWatchlisted('m2', true)); assert.equal(val(await b.catalog.detail('m2')).card.watchlisted, true);
 });
-test('Připojení: nalezená i ruční adresa vede do Unpaired, neúspěch stav nemění', all, async () => {
-  const b = await make('noservers'); assert.equal(b.session.state.value.type, 'NoServer');
-  assert.equal(await code(b.session.connect('192.0.2.1')), 'SERVER_UNREACHABLE'); assert.equal(b.session.state.value.type, 'NoServer');
-  const server = val(await b.session.connect('doma.example')); assert.deepEqual(b.session.state.value, { type: 'Unpaired', server });
-  const c = await make('servers'), l = (await until(c.session.findServers(), (x) => x.length === 2)).at(-1); val(await c.session.connect(l[1].address)); assert.equal(c.session.state.value.server.name, l[1].name);
+test('Zdroj je dole: SERVICE_DOWN a lokální stav zůstane', all, async () => {
+  const b = await make('down'); assert.equal(await code(b.catalog.search('maj')), 'SERVICE_DOWN'); assert.deepEqual(b.session.state.value, { type: 'Guest' });
 });
-test('Párování: Preparing → Waiting → Verifying → Done, zrušení ho zastaví', all, async () => {
-  const b = await make('unpaired'); const seen = await until(b.session.pairWithPhone(), (s) => s.type === 'Done');
-  assert.deepEqual(seen.map((s) => s.type), ['Preparing', 'Waiting', 'Verifying', 'Done']); assert.equal(b.session.state.value.type, 'Paired'); assert.ok(b.session.state.value.deviceName);
-  assert.ok(seen[1].url.startsWith(b.session.state.value.server.address));
-  const c = await make('unpaired'); c.session.pairWithPhone().observe(() => {})(); await sleep(150); assert.equal(c.session.state.value.type, 'Unpaired');
+test('Místní data: knihovna, mazání i odhlášení fungují bez sítě i při výpadku zdroje', all, async () => {
+  for (const sc of ['offline', 'down']) {
+    const b = await make(sc), lib = async () => val((await until(b.library.library(), () => true)).at(-1));
+    assert.ok((await lib()).inProgress.length); val(await b.library.setWatchlisted('m2', true)); val(await b.library.removeFromHistory('m1'));
+    let l = await lib(); assert.ok(l.watchlist.some((t) => t.id === 'm2')); assert.ok(!l.inProgress.some((t) => t.id === 'm1'));
+    val(await b.library.clearHistory()); val(await b.library.clearHistory()); l = await lib(); assert.deepEqual([l.inProgress, l.finished], [[], []]); assert.ok(l.watchlist.some((t) => t.id === 'm2'));
+    await b.catalog.clearCache(); await b.session.signOut(); assert.ok((await lib()).watchlist.length);
+  }
 });
-test('Párování: vypršený kód není chyba, přijde nový; bez serveru selže', all, async () => {
-  const seen = await until((await make('expired')).session.pairWithPhone(), (s) => s.type === 'Done'), codes = seen.filter((s) => s.type === 'Waiting').map((s) => s.code);
-  assert.equal(new Set(codes).size, 2); assert.ok(!seen.some((s) => s.type === 'Failed'));
-  assert.equal((await until((await make('noserver')).session.pairWithPhone(), (s) => s.type === 'Failed')).at(-1).error.code, 'SERVER_UNREACHABLE');
-});
-test('Odpojení: unpair funguje i bez serveru a server si pamatuje', all, async () => {
-  for (const sc of ['normal', 'unreachable', 'offline']) { const b = await make(sc), { server } = b.session.state.value; val(await b.session.unpair()); assert.deepEqual(b.session.state.value, { type: 'Unpaired', server }); }
-  const b = await make(); val(await b.session.unpair()); for (const x of [b.catalog.detail('m1'), b.playback.open('m1', 'RESUME'), b.library.setWatchlisted('m1', true)]) assert.equal(await code(x), 'DEVICE_REVOKED');
-});
-test('Odpověď 401: volání vrátí DEVICE_REVOKED a stav přejde do Unpaired', all, async () => {
-  const b = await make('revoked'), states = []; b.session.state.observe((s) => states.push(s.type));
-  assert.equal(await code(b.catalog.detail('m1')), 'DEVICE_REVOKED'); assert.deepEqual(states, ['Paired', 'Unpaired']);
-  await until(b.session.pairWithPhone(), (s) => s.type === 'Done'); val(await b.catalog.detail('m1'));
-});
-test('Nedostupný server: SERVER_UNREACHABLE, spárování zůstane', all, async () => {
-  const b = await make('unreachable'); assert.equal(await code(b.catalog.search('maj')), 'SERVER_UNREACHABLE'); assert.equal(b.session.state.value.type, 'Paired');
+test('Účet: po přihlášení jde přehrát to, co ho vyžadovalo; odhlášení nechá knihovnu', all, async () => {
+  const b = await make('auth'); assert.equal(await code(b.playback.open('m1', 'RESUME')), 'AUTH_REQUIRED');
+  const password = ['t', 'a', 'j']; val(await b.session.signIn('divak', password)); assert.ok(password.every((x) => !x), 'heslo se má v paměti přepsat'); val(await b.playback.open('m1', 'RESUME'));
+  await b.session.signOut(); assert.equal(await code(b.playback.open('m1', 'RESUME')), 'AUTH_REQUIRED');
+  const bad = await make('authfail'); assert.equal(await code(bad.session.signIn('divak', ['x'])), 'AUTH_FAILED'); assert.equal(bad.session.state.value.type, 'Guest');
 });
 test('Chyby: kódy i možnost opakování odpovídají Kotlinu', all, async () => {
   const codes = Object.fromEntries([...kt.matchAll(/^    ([A-Z_]+)\((true|false)\)/gm)].map((m) => [m[1], m[2] === 'true']));
@@ -228,5 +217,5 @@ test('Kotlin a mock mají stejná pole v datech', all, async () => {
   const same = (o, c) => Object.keys(o).forEach((k) => assert.ok(fields(c).includes(k), `${c} nemá pole ${k}`));
   const d = val(await b.catalog.detail('s1')), s = val(await b.playback.open('s1e2-4', 'RESUME'));
   same(d, 'TitleDetail'); same(d.card, 'TitleCard'); same(d.primaryPlay, 'TitleCard'); same(d.primaryPlay.episode, 'EpisodeRef'); same(s, 'PlaybackSession'); same(s.source, 'MediaSource'); same(s.variants[0], 'Variant'); same(s.subtitles[0], 'Subtitle');
-  same(val(await b.catalog.browse({ kind: 'MOVIE' })), 'Page'); same(b.session.state.value.server, 'ServerInfo'); same(b.preferences.playback.value, 'PlaybackPreferences');
+  same(val(await b.catalog.browse({ kind: 'MOVIE' })), 'Page'); same(b.preferences.playback.value, 'PlaybackPreferences');
 });

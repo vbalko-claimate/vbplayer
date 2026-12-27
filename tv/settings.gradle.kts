@@ -14,4 +14,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "vbplayer-tv"
-include(":contract", ":tv-ui", ":backend-http", ":backend-fake", ":app")
+include(":contract", ":tv-ui", ":backend-direct", ":backend-sosac", ":backend-fake", ":app")

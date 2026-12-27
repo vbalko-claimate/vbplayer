@@ -57,8 +57,8 @@ Fokus je kurzor televize. Každý druh prvku má jediný způsob zvýraznění.
 | Otevření Domů | první karta první řady |
 | Otevření detailu | hlavní tlačítko přehrání |
 | Otevření přehrávače | časová osa |
-| Hledání serveru | první nalezený server |
-| Po spárování | první karta na Domů |
+| Start aplikace | první karta na Domů |
+| Přihlášení | pole Jméno |
 | Otevření panelu | právě platná volba, jinak první položka |
 | Otevření potvrzení | bezpečná volba (Zrušit) |
 | Zavření panelu | prvek, který ho otevřel |
@@ -118,7 +118,7 @@ Vyjíždí zprava, šířka 372, pro mřížku 600. Používá se pro výběr z 
 
 ### Potvrzení
 
-Jen pro odpojení televize, změnu serveru a smazání. Nadpis je otázka, tlačítko opakuje sloveso z otázky („Odpojit“, ne „Ano“).
+Jen pro nevratné akce, které mažou data (například smazání historie). Nadpis je otázka, tlačítko opakuje sloveso z otázky („Smazat“, ne „Ano“).
 
 ### Oznámení
 

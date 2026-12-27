@@ -101,21 +101,17 @@ Fokus je na časové ose a zůstává tam. To je celá oprava posouvání.
 - Stisky se sčítají a přehrávač skočí jednou, 0,6 s po posledním. Šest stisků neznamená šest načítání.
 - Další díl se nabídne při závěrečných titulcích. Po třech dílech bez zásahu se appka zeptá „Ještě se díváte?“.
 
-### První spuštění a párování
-
-![Výběr serveru](img/servery.jpg)
-
-Televize najde domácí server sama. Jediný nalezený rovnou připojí, z více si divák vybere. Když se do 10 s nic nenajde, nabídne ruční adresu a hledá dál.
-
-![Párování telefonem](img/parovani.jpg)
-
-QR kód otevře na telefonu stránku domácího serveru. Správce se tam přihlásí a opíše čtyřmístný kód z televize. Heslo se na televizi nepíše nikdy a údaje ke zdroji se do ní nedostanou.
-
 ### Nastavení
 
 ![Nastavení](img/nastaveni.jpg)
 
-OK otevře panel se všemi možnostmi a krátkým vysvětlením, co která znamená. Změna serveru a odpojení televize se potvrzují.
+OK otevře panel se všemi možnostmi a krátkým vysvětlením, co která znamená. Aplikace se spustí rovnou na Domů, žádný server se nehledá ani nepáruje. Nastavení, historie a oblíbené zůstávají jen v této televizi. Pod přehráváním je účet ke zdroji a mazání dat; smazání historie se potvrzuje.
+
+### Účet ke zdroji
+
+![Přihlášení](img/prihlaseni.jpg)
+
+Účet je nepovinný a aplikace se na něj při startu neptá. Když ho titul potřebuje, tlačítko u hlášky vede rovnou na přihlášení a po něm se titul sám pustí. V aplikaci píše systémová klávesnice, do které jde psát i z telefonu; v prototypu ji zastupuje jednoduchá náhrada.
 
 ### Možnosti po podržení OK
 
@@ -133,10 +129,10 @@ Podržení OK na kartě nabídne přehrání od začátku, Chci vidět nebo odeb
 | Delší načítání | obrys karet ve skutečné velikosti |
 | Výpadek jedné řady | tlačítko pro opakování přímo v řadě |
 | Bez internetu | celá obrazovka s vysvětlením a jednou akcí |
-| Domácí server neodpovídá | totéž, ale jiný důvod; televize zůstane spárovaná |
-| Správce televizi odpojil | párování s vysvětlením, co se stalo |
+| Zdroj je nedostupný | totéž, ale jiný důvod; poslední známá data z cache zůstanou |
+| Titul vyžaduje přihlášení | výzva k přihlášení ke zdroji, titul zůstane otevřený |
 | Video nejde přehrát | důvod a „Zkusit znovu“, ne jen „Zpět“ |
-| Zdroj odmítl přístup | titul zůstane otevřený, hláška ať to opraví správce |
+| Zdroj odmítl přístup | titul zůstane otevřený, hláška zkontrolovat účet ke zdroji |
 
 ## Co jsem zvažoval a zamítl
 
@@ -148,9 +144,9 @@ Podržení OK na kartě nabídne přehrání od začátku, Chci vidět nebo odeb
 ## Pořadí prací
 
 1. **Opravy bez přestavby:** posun videa, pozastavení při odchodu, odlišení chyby od prázdna, zrušení potvrzení odchodu, písmo a kontrast.
-2. **Oddělení od backendu:** modul s kontraktem a adaptér nad dnešním `Repo`. Divák nic nepozná.
+2. **Přímý backend v aplikaci:** modul s kontraktem a adaptér na zdroj přímo v televizi. Divák nic nepozná.
 3. **Nové obrazovky nad kontraktem:** Domů, Filmy a Seriály, detail, přehrávač.
-4. **Pohodlí:** párování telefonem, hlas, možnosti po podržení OK.
+4. **Pohodlí:** volitelný účet ke zdroji, hlas, možnosti po podržení OK.
 5. **Napojení na Google TV:** řada Pokračovat ve sledování na ploše a ovládání médií hlasem (`MediaSession`). Profily z webové verze.
 
 ## Co ještě nevíme

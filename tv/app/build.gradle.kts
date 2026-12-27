@@ -28,7 +28,8 @@ android {
 
 dependencies {
     implementation(project(":tv-ui"))
-    implementation(project(":backend-http"))
+    implementation(project(":backend-direct"))
+    implementation(project(":backend-sosac"))
     debugImplementation(project(":backend-fake"))
     implementation(libs.activity.compose)
 }

@@ -1,19 +1,19 @@
 # Kontrakt mezi rozhraním a backendem
 
-Rozhraní zná jen sadu rozhraní v Kotlinu a jejich datové typy. Neví, jestli za nimi je domácí server, nebo testovací data, a už vůbec ne, odkud server obsah bere. Prototyp nahoře to dokazuje: běží nad falešným backendem se stejným kontraktem.
+Rozhraní zná jen sadu rozhraní v Kotlinu a jejich datové typy. Neví, jestli za nimi je přímé volání zdroje, nebo testovací data. Prototyp nahoře to dokazuje: běží nad falešným backendem se stejným kontraktem.
 
 <!-- fig:layers -->
 
 ## Kde kontrakt leží
 
-Televize mluví jen s domácím serverem, server se zdroji přes adaptér. Jsou to dvě hranice a každá má svůj kontrakt:
+Aplikace v Chromecastu s Google TV mluví přímo se zdrojem – žádný domácí server mezi nimi není. Jsou to dvě hranice uvnitř aplikace a každá má svůj kontrakt:
 
 | Hranice | Kontrakt | Kdo ho plní |
 |---|---|---|
-| rozhraní a data v televizi | `TvBackend.kt`, tento dokument | `:backend-http`, `:backend-fake` |
-| server a zdroj | kontrakt adaptéru 1.3 | adaptéry v `src/adapters/` na serveru |
+| rozhraní a data v televizi | `TvBackend.kt`, tento dokument | `:backend-direct`, `:backend-fake` |
+| obecný backend a zdroj | kontrakt adaptéru 1.4 (`ContentAdapter`) | `:backend-sosac` |
 
-Výměna zdroje proto nezmění nic v televizi. Důvody jednotlivých voleb jsou v [návrhu změn](04-zmeny-ui-kontraktu.md).
+Výměna zdroje proto nezmění obrazovky, historii ani nastavení, jen modul zdroje a jeho výběr v `:app`. Hlídá to `contract/separation-tests.mjs`. Důvody jednotlivých voleb jsou v [záznamu změn](04-zmeny-ui-kontraktu.md).
 
 ## Moduly
 
@@ -21,11 +21,12 @@ Výměna zdroje proto nezmění nic v televizi. Důvody jednotlivých voleb jsou
 |---|---|---|
 | `:contract` | rozhraní a typy, čistý Kotlin | jen `kotlinx-coroutines-core` |
 | `:tv-ui` | Compose, přehrávač, texty | `:contract` |
-| `:backend-http` | volání domácího serveru, hledání v síti, úložiště tokenu | `:contract` |
+| `:backend-direct` | místní data, mezipaměť, účet, výběr zvuku a kvality, překlad chyb | `:contract` |
+| `:backend-sosac` | jen znalost zdroje: adaptér, který `:backend-direct` volá | `:backend-direct` |
 | `:backend-fake` | data pro vývoj, náhledy a testy | `:contract` |
 | `:app` | jediné místo, kde se vybírá backend | vše |
 
-Hranici hlídá překladač: `:tv-ui` nemá `:backend-http` v závislostech, takže jeho třídy nejdou importovat.
+Hranici hlídá překladač: `:tv-ui` nemá žádný backend v závislostech, takže jeho třídy nejdou importovat.
 
 ## Pět portů
 
@@ -34,7 +35,7 @@ Hranici hlídá překladač: `:tv-ui` nemá `:backend-http` v závislostech, tak
 | `CatalogPort` | Domů, procházení, hledání, detail | první emise Domů obsahuje všechny řady v konečném pořadí |
 | `LibraryPort` | rozkoukané, chci vidět, dokoukané, odebrání z historie | zápis nastavuje cílový stav, opakování neškodí |
 | `PlaybackPort` | otevření, varianty, hlášení pozice | session obsahuje vše, přehrávač nic nedotahuje |
-| `SessionPort` | nalezení serveru, párování, odpojení | údaje ke zdroji televize nikdy nevidí |
+| `SessionPort` | volitelný účet ke zdroji, odhlášení | údaje zůstávají jen v zařízení a nikdy se nelogují |
 | `PreferencesPort` | kvalita, jazyk, titulky | změna se hned projeví ve `StateFlow` |
 
 ## Pravidla
@@ -45,39 +46,34 @@ Hranici hlídá překladač: `:tv-ui` nemá `:backend-http` v závislostech, tak
 4. **O významu rozhoduje backend.** Co je rozkoukané, dokoukané nebo další na řadě, přijde hotové v `Progress` a `primaryPlay`.
 5. **O podobě rozhoduje rozhraní.** Kontrakt neobsahuje barvy, ikony ani texty chyb.
 6. **Co backend neumí, to přizná.** Přes `Capability`, a rozhraní prvek vůbec nezobrazí.
-7. **Tajemství zůstávají za hranicí.** `diagnostic` nesmí obsahovat token, údaje ke zdroji ani celou adresu.
+7. **Tajemství zůstávají za hranicí.** `diagnostic` nesmí obsahovat údaje ke zdroji, tokeny ani celou adresu streamu.
 
-Token zařízení patří do úložiště chráněného Android Keystore a mimo zálohu (`allowBackup=false`).
+Přihlašovací údaje ke zdroji se ukládají šifrovaně přes Android Keystore a mimo zálohu (`allowBackup=false`). Historie, oblíbené a pozice jsou jen lokálně v zařízení; mezi televizemi se nesdílejí.
 
-## Server a párování
+## Zdroj a účet
 
-| Stav | Co to znamená | Co ukáže rozhraní |
-|---|---|---|
-| `NoServer` | televize žádný server nezná | hledání, po 10 s i ruční adresu |
-| `Unpaired(server)` | server známe, spárováno není | QR kód a čtyřmístný kód |
-| `Paired(server, deviceName)` | hotovo | aplikaci |
-
-- Pořadí je `findServers` nebo ruční adresa, `connect`, `pairWithPhone`. Jediný nalezený server připojí rozhraní samo.
-- `connect` při neúspěchu vrátí `SERVER_UNREACHABLE` a stav nezmění.
-- Vypršelý kód není chyba, přijde nové `Waiting` s novým kódem.
-- Na odpověď 401 backend sám přejde do `Unpaired` a volání vrátí `DEVICE_REVOKED`. Nedostupný server stav `Paired` neruší.
-- `unpair` token smaže, i když server neodpovídá. Změna serveru je `unpair` a nové `connect`.
+- Aplikace mluví přímo s JSON API zdroje a s resolvem přehrávání. Žádný domácí server ani párování telefonem neexistuje.
+- Bez účtu funguje veřejný katalog a volně dostupné streamy; účet ke zdroji je volitelný pro obsah, který ho vyžaduje (`AUTH_REQUIRED`).
+- `SessionState` je `Guest` nebo `SignedIn(displayName)`. Špatné údaje vrátí `AUTH_FAILED`, odmítnutý účet `SOURCE_DENIED`.
+- Výzva `AUTH_REQUIRED` vede rovnou na přihlášení a po něm se akce sama zopakuje. Účet jde spravovat i z Nastavení.
+- Knihovna (`LibraryPort`) a odhlášení fungují i bez sítě a při výpadku zdroje. Domů bez sítě ukáže důvod, Můj seznam jde otevřít dál.
+- `clearHistory` nechá Chci vidět, `clearCache` se knihovny netýká.
+- Historie, oblíbené, nastavení a cache jsou lokální. Po odinstalování nebo vymazání dat aplikace zmizí.
 
 ## Chyby
 
 | Kód | Zkusit znovu | Co udělá rozhraní |
 |---|---|---|
 | `OFFLINE` | ano | stavová obrazovka, po návratu sítě obnoví samo |
-| `SERVER_UNREACHABLE` | ano | stavová obrazovka s jiným důvodem, spárování zůstává |
-| `TIMEOUT`, `SERVICE_DOWN` | ano | chyba v místě, kde vznikla |
+| `TIMEOUT` | ano | chyba v místě, kde vznikla |
+| `SERVICE_DOWN` | ano | zdroj je dole; poslední známá data z cache zůstanou |
 | `RATE_LIMITED` | ano | vysvětlí; nejdřív za `retryAfterMs` |
-| `SOURCE_DENIED` | ne | vysvětlí, že to opraví správce; procházet jde dál |
-| `DEVICE_REVOKED` | ne | přejde na párování a řekne proč |
+| `AUTH_REQUIRED` | ne | vyzve k přihlášení ke zdroji a vrátí se zpět |
+| `AUTH_FAILED` | ne | zpráva u přihlášení, údaje se dají opravit |
+| `SOURCE_DENIED` | ne | vysvětlí, že zdroj odmítl účet |
 | `NOT_FOUND`, `NO_STREAM` | ne | vysvětlí a nechá ostatní obsah funkční |
 | `UNSUPPORTED` | ne | nemá nastat, prvek měl být skrytý |
 | `INTERNAL` | ano | obecná zpráva, zápis do logu |
-
-Převod z HTTP a z chyb adaptéru je v [zadání](../zadani.md), kap. 7.
 
 „Zkusit znovu“ u `NO_STREAM` divák dostane také, ale rozhraní nic neopakuje samo.
 
@@ -85,9 +81,9 @@ Převod z HTTP a z chyb adaptéru je v [zadání](../zadani.md), kap. 7.
 
 `BrowseQuery` má nezávislý filtr (vše, žánr, písmeno, rok) a řazení. Výchozí je Nově přidané, každé řazení má pevný směr. Nehodnocené tituly jsou v Nejlépe hodnocených poslední.
 
-`Capability` má dvě části. Seznam přání, průběh, profily, umístění zdroje a začátek závěrečných titulků ručí server. Filtry, řazení, podobné tituly, titulky, zvuk a kvalitu odvozuje server ze schopností adaptéru.
+`Capability` kombinuje lokální schopnosti aplikace (`WATCHLIST`, `WATCH_PROGRESS`, `PROFILES`, `CREDITS_MARKER`) a schopnosti adaptéru (`BROWSE_BY_GENRE`, `BROWSE_BY_LETTER`, `BROWSE_BY_YEAR`, `BROWSE_SORT`, `SIMILAR_TITLES`, `SUBTITLES`, `AUDIO_TRACKS`, `QUALITY_SELECTION`).
 
-Schopnost rozhoduje o předvolbě v nastavení a o filtrech. Tlačítka v přehrávači se řídí skutečnou session: výběr se ukáže, jen když je z čeho vybírat.
+Schopnost rozhoduje o předvolbách v nastavení a o filtrech. Tlačítka v přehrávači se řídí skutečnou session: výběr se ukáže, jen když je z čeho vybírat.
 
 ## Varianty a titulky
 
@@ -100,15 +96,15 @@ Schopnost rozhoduje o předvolbě v nastavení a o filtrech. Tlačítka v přehr
 
 - Kvalita se počítá z rozměrů: `HD` od šířky 1280 nebo výšky 720, `FHD` od 1920 nebo 1080, `UHD` od 3840 nebo 2160. Platí vyšší výsledek, protože širokoúhlý film má nižší výšku.
 - Nejdřív rozhoduje jazyk podle nastavení, potom nejlepší kvalita do limitu. Když jsou všechny nad limitem, vybere se nejnižší.
-- Titulky vedou na server jako UTF-8 SRT nebo VTT a mají vždy popisek.
+- Titulky se převádějí v backendu aplikace na UTF-8 SRT nebo VTT a mají vždy popisek.
 
 ## Průběh přehrávání
 
 <!-- fig:playback -->
 
 - `open` zjistí stream, vybere zvuk, kvalitu a titulky podle nastavení a připraví adresu.
-- `report` se nečeká. Backend hlášení slučuje a po výpadku sítě doručí poslední stav, takže se pozice neztratí.
-- Když adresa vyprší, rozhraní jednou samo zavolá `refresh` a pokračuje ze stejného místa. Teprve druhé selhání do minuty ukáže divákovi. V prototypu to předvádějí situace „Adresa videa vyprší“ a „Video se zasekne nadobro“.
+- `report` se nečeká. Backend hlášení slučuje a po obnovení stav uloží lokálně, takže se pozice neztratí.
+- Když adresa vyprší, rozhraní jednou samo zavolá `refresh` a pokračuje ze stejného místa. Teprve druhé selhání do minuty ukáže divákovi.
 
 ## Rychlost
 
@@ -129,9 +125,9 @@ Hodnoty jsou návrh. Skutečné časy jsem neměřil.
 
 ## Kontraktní testy
 
-36 testů v `contract/contract-tests.mjs` dnes hlídá falešný backend a v `api/` stejná pravidla i přes HTTP. Porovnávají také názvy portů, metod, datových polí, řazení a kódů chyb s Kotlin souborem, aby se nerozešly. V projektu se z nich stane abstraktní třída `BackendContractTest`, kterou zdědí `:backend-http` i `:backend-fake`.
+33 testů v `contract/contract-tests.mjs` hlídá falešný backend. Porovnávají také názvy portů, metod, datových polí, řazení a kódů chyb s Kotlin souborem, aby se nerozešly. V projektu se z nich stane abstraktní třída `BackendContractTest`, kterou zdědí `:backend-direct` i `:backend-fake`.
 
-Kotlin soubor leží v `tv/contract` a překládá se s každým sestavením aplikace, varování se počítají jako chyby. Ve složce `contract/` tady je na něj jen odkaz, aby testy i tato stránka četly tentýž soubor.
+Kotlin soubor leží v `tv/contract` a překládá se s každým sestavením aplikace, varování se počítají jako chyby. Ve složce `contract/` tady je na něj jen odkaz.
 
 ## Celý kontrakt
 

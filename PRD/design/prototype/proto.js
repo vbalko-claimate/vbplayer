@@ -7,7 +7,7 @@
   const LOGO = '<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="lg" x2="1" y2="1"><stop stop-color="#ffb347"/><stop offset=".5" stop-color="#ff5a36"/><stop offset="1" stop-color="#e0245e"/></linearGradient></defs><circle cx="32" cy="32" r="22" fill="none" stroke="url(#lg)" stroke-width="7" stroke-linecap="round" stroke-dasharray="117 21" transform="rotate(-50 32 32)"/><path d="M27.5 22.8 41.3 32 27.5 41.3z" fill="#fff" stroke="#fff" stroke-width="2.8" stroke-linejoin="round"/></svg>';
   const LANG = { cs: 'Čeština', sk: 'Slovenština', en: 'Angličtina' }, QUAL = { UHD: '4K', FHD: 'Full HD', HD: 'HD', SD: 'SD' };
   // Texty chyb vlastní UI, backend posílá jen kód.
-  const ERR = { OFFLINE: ['Televize není připojená k internetu', 'Zkontrolujte Wi-Fi nebo kabel. Jakmile bude síť, zkuste to znovu.'], TIMEOUT: ['Služba neodpovídá', 'Trvá to déle než obvykle.'], SERVICE_DOWN: ['Služba má výpadek', 'Na vaší straně je vše v pořádku. Zkuste to za chvíli.'], SERVER_UNREACHABLE: ['Server není dostupný', 'Zkontrolujte, že běží domácí server a jste ve stejné síti.'], SOURCE_DENIED: ['Zdroj odmítl přístup', 'Opravte ho v nastavení serveru.'], DEVICE_REVOKED: ['Televize byla odpojena', 'Spárujte ji prosím znovu.'], RATE_LIMITED: ['Příliš mnoho dotazů', 'Zkuste to za chvíli.'], NOT_FOUND: ['Titul už není v nabídce', ''], NO_STREAM: ['Titul teď nejde přehrát', 'Zdroj videa není dostupný. Ostatní tituly fungují.'], UNSUPPORTED: ['Tuhle funkci zdroj neumí', ''], INTERNAL: ['Něco se pokazilo', 'Zkuste to prosím znovu.'] };
+  const ERR = { OFFLINE: ['Televize není připojená k internetu', 'Zkontrolujte Wi-Fi nebo kabel. Jakmile bude síť, zkuste to znovu.'], TIMEOUT: ['Zdroj neodpovídá', 'Trvá to déle než obvykle.'], SERVICE_DOWN: ['Zdroj je nedostupný', 'Na vaší straně je vše v pořádku. Zkuste to za chvíli.'], AUTH_REQUIRED: ['Nejdřív se přihlaste ke zdroji', 'Tenhle obsah vyžaduje účet ke zdroji.'], AUTH_FAILED: ['Údaje ke zdroji nesedí', 'Zkontrolujte je v nastavení.'], SOURCE_DENIED: ['Zdroj odmítl přístup', 'Zkontrolujte svůj účet ke zdroji.'], RATE_LIMITED: ['Příliš mnoho dotazů', 'Zkuste to za chvíli.'], NOT_FOUND: ['Titul už není v nabídce', ''], NO_STREAM: ['Titul teď nejde přehrát', 'Zdroj videa není dostupný. Ostatní tituly fungují.'], UNSUPPORTED: ['Tuhle funkci zdroj neumí', ''], INTERNAL: ['Něco se pokazilo', 'Zkuste to prosím znovu.'] };
   const dur = (ms) => { const m = Math.round(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
   const clock = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)), p = (n) => String(n).padStart(2, '0'); return s >= 3600 ? `${Math.floor(s / 3600)}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}` : `${Math.floor(s / 60)}:${p(s % 60)}`; };
   const seasons = (n) => (n < 5 ? `${n} série` : `${n} sérií`);
@@ -25,10 +25,9 @@
     const stage = $('.stage'), views = $('.views'), rail = $('.rail'), overs = $('.overs'), toastEl = $('.toast'), live = $('.sr');
     const fit = new ResizeObserver(() => { stage.style.transform = `scale(${host.clientWidth / 960})`; }); fit.observe(host);
 
-    let cur = null, tab = 'home', closed = false, setup = null, leaving = null;
+    let cur = null, tab = 'home', closed = false;
     const tabs = {}, stack = [], overlays = [];
-    const session = () => backend.session.state.value;
-    const top = () => setup || stack.at(-1) || tabs[tab];
+    const top = () => stack.at(-1) || tabs[tab];
     const explain = (t) => hooks.onExplain?.(t);
     let toastT; const toast = (t) => { toastEl.textContent = t; toastEl.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove('show'), 2600); };
 
@@ -59,6 +58,10 @@
       else { const a = offset(el, vs), b = a + el.offsetHeight, mt = 44, mb = +(vs.dataset.mb || 40); if (a - mt < y) y = a - mt; if (b + mb > y + h) y = b + mb - h; }
       y = Math.max(0, y); if (g.dataset.home != null) y = 0;
       vs.dataset.y = -y; vs.style.transform = `translateY(${-y}px)`;
+      const vb = vs.parentElement.getBoundingClientRect(), eb = el.getBoundingClientRect(), k = stage.getBoundingClientRect().width / 960 || 1, pt = 24, pb = 24;
+      if (eb.top < vb.top + pt) y = Math.max(0, y - (vb.top + pt - eb.top) / k);
+      else if (eb.bottom > vb.bottom - pb) y += (eb.bottom - (vb.bottom - pb)) / k;
+      vs.dataset.y = -y; vs.style.transform = `translateY(${-y}px)`;
     }
     const bump = (d) => { if (!cur) return; const c = 'bump-' + (d === 'left' || d === 'right' ? 'x' : 'y'); cur.classList.remove(c); void cur.offsetWidth; cur.classList.add(c); };
     /** Fokus nesmí nikdy zmizet: poslední prvek → první zóna → lišta. */
@@ -78,7 +81,7 @@
       if (n) return focus(n);
       if (h) {
         const side = g.dataset[d]; const t = side && $(`[data-g="${side}"]`, scopeEl()); if (t && items(t).length) return enter(t);
-        if (d === 'left' && !overlays.length && !inRail && !stack.length && !setup) return focus($('.f.sel', rail));
+        if (d === 'left' && !overlays.length && !inRail && !stack.length) return focus($('.f.sel', rail));
         return bump(d);
       }
       if (g.dataset[d === 'up' ? 'noup' : 'nodown'] != null) return bump(d);
@@ -101,7 +104,6 @@
       if (overlays.length) return closeOver();
       const s = top();
       if (s.back?.()) return;
-      if (setup) return close('Bez spárování není kam se vrátit, Zpět proto aplikaci zavře.');
       if (stack.length) return pop();
       if (!rail.contains(cur)) { explain(RULES.backrail); return focus($('.f.sel', rail), true); }
       if (tab !== 'home') { go('home'); focus($('.f.sel', rail), true); explain('Zpět na liště vede na Domů. Domů je první i poslední obrazovka aplikace.'); return; }
@@ -111,7 +113,7 @@
       closed = true; const d = document.createElement('div'); d.className = 'gtv'; d.innerHTML = '<p class="t28">Plocha Google TV</p><p class="t16">Aplikace se zavřela hned, bez potvrzení. OK ji otevře znovu.</p><span class="pill on">Otevřít VBPlayer</span>'; d.onclick = reopen; stage.append(d);
       explain(why);
     }
-    function reopen() { closed = false; $('.gtv')?.remove(); if (setup) { cur = null; return ensure(); } go('home'); const g = groups(top().el)[0]; if (g) enter(g); }
+    function reopen() { closed = false; $('.gtv')?.remove(); go('home'); const g = groups(top().el)[0]; if (g) enter(g); }
 
     // ───────── navigace
     const TABS = [['search', 'Hledat', 'magnifying-glass'], ['home', 'Domů', 'house'], ['movies', 'Filmy', 'film-slate'], ['series', 'Seriály', 'television-simple'], ['my', 'Můj seznam', 'bookmark-simple'], ['settings', 'Nastavení', 'gear']];
@@ -122,7 +124,7 @@
       if (!tabs[k]) { tabs[k] = SCREENS[k](); views.append(tabs[k].el); }
       show();
     }
-    function show() { const t = top(); [...Object.values(tabs), ...stack, ...(setup ? [setup] : [])].forEach((s) => { s.el.hidden = s !== t; }); rail.hidden = stack.length > 0 || !!setup; t.shown?.(); }
+    function show() { const t = top(); [...Object.values(tabs), ...stack].forEach((s) => { s.el.hidden = s !== t; }); rail.hidden = stack.length > 0; t.shown?.(); }
     function push(s) { views.append(s.el); stack.push(s); show(); const g = groups(s.el)[0]; if (g) enter(g); else { cur?.classList.remove('on'); cur = null; } }
     function pop() { const s = stack.pop(); s.gone?.(); s.el.remove(); show(); cur = null; ensure(); explain('Zpět vrátí fokus přesně na kartu, ze které jste odešli.'); }
     const mk = (cls = '') => { const e = document.createElement('div'); e.className = 'scr ' + cls; return e; };
@@ -140,7 +142,10 @@
     const wire = (g, list, act, ctx) => items(g).forEach((f, i) => { reg.set(f, list[i]); f._ctx = ctx; f._act = () => { act(list[i]); return true; }; });
     const meta = (t) => `<div class="meta">${[t.kind === 'SERIES' ? 'Seriál' : t.kind === 'MOVIE' ? 'Film' : epName(t), t.year, t.kind === 'SERIES' ? t.seasonCount && seasons(t.seasonCount) : t.durationMs && dur(t.durationMs)].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join('<span>·</span>')}${t.rating == null ? '' : `<span><b class="${t.rating >= 7 ? 'hi' : 'md'}">${rating(t.rating)}</b> z 10</span>`}</div>`;
     const pill = (k, label, icon, cls = '') => `<div class="f pill ${cls}" data-k="${k}">${icon ? ico(icon) : ''}${esc(label)}</div>`;
-    const stateBox = (code, btn = 'Zkusit znovu', i = 'arrow-counter-clockwise') => `<div class="state"><p class="t28">${ERR[code][0]}</p><p class="t16">${ERR[code][1]}</p><div data-g="state" data-axis="x">${pill('retry', btn, i)}</div></div>`;
+    const needsLogin = (code) => code === 'AUTH_REQUIRED' || code === 'AUTH_FAILED';
+    /** Co udělá tlačítko na stavové obrazovce: u účtu vede na přihlášení a akci zopakuje až po něm. */
+    const retry = (code, again) => () => { if (needsLogin(code)) signIn(again); else again(); return true; };
+    const stateBox = (code, btn = needsLogin(code) ? 'Přihlásit se' : 'Zkusit znovu', i = needsLogin(code) ? 'gear' : 'arrow-counter-clockwise') => `<div class="state"><p class="t28">${ERR[code][0]}</p><p class="t16">${ERR[code][1]}</p><div data-g="state" data-axis="x">${pill('retry', btn, i)}</div></div>`;
     const skeleton = (n, w, h) => Array.from({ length: n }, () => `<div class="sk" style="width:${w}px;height:${h}px;flex:none"></div>`).join('');
 
     // ───────── překryvy: vždy zamknou fokus a po zavření ho vrátí
@@ -172,7 +177,7 @@
         off = backend.catalog.home().observe((shelves) => {
           const allFailed = shelves.every((x) => x.content.type === 'Failed');
           $('.port', el).style.display = allFailed ? 'none' : '';
-          if (allFailed) { if (!box.innerHTML) { hero.innerHTML = ''; bg.style.backgroundImage = 'none'; box.innerHTML = stateBox(shelves[0].content.error.code); $('.f', box)._act = () => { s.wantFocus = true; start(); return true; }; } return arrived(s); }
+          if (allFailed) { if (!box.innerHTML) { hero.innerHTML = ''; bg.style.backgroundImage = 'none'; box.innerHTML = stateBox(shelves[0].content.error.code); $('.f', box)._act = retry(shelves[0].content.error.code, () => { s.wantFocus = true; start(); }); } if (s === top() && !overlays.length) { if (cur && !box.contains(cur)) { cur.classList.remove('on'); cur = null; } const st = $('[data-g="state"]', box); if (st) enter(st); } return arrived(s); }
           box.innerHTML = '';
           shelves.forEach((sh) => {
             const sig = JSON.stringify(sh.content); if (prev.get(sh.id) === sig) return; prev.set(sh.id, sig);
@@ -186,6 +191,7 @@
             if (c.type === 'Ready' && !shown) paint(c.items[0]);
             if (had) { cur = null; const l = g ? items(g) : []; if (l.length) focus(byKey(g, key) || l[Math.min(at, l.length - 1)], true); else ensure(); }
           });
+          if (s === top() && cur && el.contains(cur) && !overlays.length) { const cg = cur.closest('[data-g]'); if (cg) scroll(cur, cg); }
           arrived(s);
         });
       }
@@ -212,7 +218,7 @@
         else set(filter, k, label);
       }
       function msg(h) { $('.msg', el).innerHTML = h; }
-      async function load() { const r = ++run; list = []; next = null; g.dataset.last = ''; g.innerHTML = skeleton(12, 120, 180); msg(''); const o = await backend.catalog.browse({ kind, filter, sort }); if (r !== run) return; g.innerHTML = ''; if (!o.ok) { msg(stateBox(o.error.code).replace('class="state"', 'style="padding-top:40px"')); $('.msg .f', el)._act = () => { if (!enter(chipBox)) s.wantFocus = true; load(); return true; }; } else if (!o.value.items.length) msg('<p class="t16" style="padding-top:30px">Tady zatím nic není. Zkuste jiný filtr.</p>'); else add(o.value); arrived(s); }
+      async function load() { const r = ++run; list = []; next = null; g.dataset.last = ''; g.innerHTML = skeleton(12, 120, 180); msg(''); const o = await backend.catalog.browse({ kind, filter, sort }); if (r !== run) return; g.innerHTML = ''; if (!o.ok) { msg(stateBox(o.error.code).replace('class="state"', 'style="padding-top:40px"')); $('.msg .f', el)._act = retry(o.error.code, () => { if (!enter(chipBox)) s.wantFocus = true; load(); }); } else if (!o.value.items.length) msg('<p class="t16" style="padding-top:30px">Tady zatím nic není. Zkuste jiný filtr.</p>'); else add(o.value); arrived(s); }
       function add(p) { const start = list.length; list = list.concat(p.items); next = p.next; g.insertAdjacentHTML('beforeend', p.items.map((x) => cardHtml(x, 'POSTER')).join('')); items(g).slice(start).forEach((f, i) => { reg.set(f, p.items[i]); f._act = () => { detail(p.items[i]); return true; }; }); }
       async function more() { if (busy || !next) return; busy = true; const r = run, o = await backend.catalog.browse({ kind, filter, sort }, next); busy = false; if (r === run && o.ok) add(o.value); }
       s.reload = () => { drawChips(); load(); if (caps.has('BROWSE_BY_GENRE')) backend.catalog.genres(kind).then((o) => { if (o.ok) genres = o.value; }); }; s.reload(); return s;
@@ -239,7 +245,7 @@
       const s = { el, gone: () => off?.(), reload() { off?.(); vs.innerHTML = `<h2 class="t28" style="padding:0 0 18px 112px">Můj seznam</h2><div class="zone"><div class="track" data-g="my:load" data-axis="x" data-home><div class="f card wide" data-k="load" data-say="Načítám"><div class="pic sk"></div></div>${skeleton(3, 256, 144)}</div></div>`; if (s === top() && cur && !seen(cur)) { cur = null; ensure(); }
         off = backend.library.library().observe((o) => {
           const had = cur && vs.contains(cur) && [cur.closest('[data-g]').dataset.g, cur.dataset.k]; const y = vs.dataset.y;
-          if (!o.ok) { vs.innerHTML = stateBox(o.error.code); $('.f', vs)._act = () => { s.wantFocus = true; s.reload(); return true; }; return arrived(s); }
+          if (!o.ok) { vs.innerHTML = stateBox(o.error.code); $('.f', vs)._act = retry(o.error.code, () => { s.wantFocus = true; s.reload(); }); return arrived(s); }
           const rows = [['inProgress', 'Rozkoukané', 'WIDE'], ['watchlist', 'Chci vidět', 'POSTER'], ['finished', 'Dokoukané', 'POSTER']].filter(([k]) => o.value[k].length);
           vs.innerHTML = '<h2 class="t28" style="padding:0 0 18px 112px">Můj seznam</h2>' + (rows.length ? rows.map(([k, l, w], i) => `<div class="zone" style="padding-bottom:26px"><h3 class="t20">${l}</h3><div class="track" data-g="my:${k}" data-axis="x" ${i ? 'data-top="60"' : 'data-home'}>${o.value[k].map((x) => cardHtml(x, w, w === 'WIDE')).join('')}</div></div>`).join('') : '<p class="t16" style="padding-left:112px;width:560px">Zatím tu nic není. Podržte OK na libovolném titulu a zvolte Přidat do Chci vidět.</p>');
           rows.forEach(([k, , w]) => wire($(`[data-g="my:${k}"]`, vs), o.value[k], (x) => (w === 'WIDE' ? play(x, 'RESUME') : detail(x)), k === 'inProgress' ? 'continue' : k));
@@ -255,73 +261,39 @@
       const ord = () => orders.find((o) => o[0].join() === P.playback.value.audioOrder.join())[1];
       const set = { q: () => panel('Nejvyšší kvalita', [['UHD', 'Potřebuje rychlé připojení'], ['FHD', 'Doporučeno'], ['HD', 'Pomalejší připojení'], ['SD', 'Úspora dat']].map(([k, sub]) => ({ label: QUAL[k], sub, sel: P.playback.value.maxQuality === k, act: () => up({ maxQuality: k }) }))),
         a: () => panel('Jazyk zvuku', orders.map(([o, l]) => ({ label: l, sel: l === ord(), act: () => up({ audioOrder: o }) }))), s: () => up({ subtitlesWhenForeign: !P.playback.value.subtitlesWhenForeign }), n: () => up({ autoplayNext: !P.playback.value.autoplayNext }),
-        l: () => panel('Umístění zdroje', [1, 2].map((n) => ({ label: 'Umístění ' + n, sub: n === 2 ? 'Zkuste, když se video zasekává' : 'Výchozí', sel: P.playback.value.serverLocation === n, act: () => up({ serverLocation: n }) }))), 
-        srv: () => confirm('Změnit server?', 'Televize se odpojí a vyhledá jiný server. Seznam a rozkoukané tituly zůstanou na tom současném.', 'Změnit', () => { leaving = 'find'; backend.session.unpair(); }),
-        out: () => confirm('Odpojit televizi?', 'Seznam a rozkoukané tituly zůstanou na serveru. Televizi půjde kdykoli spárovat znovu.', 'Odpojit', () => { leaving = 'pair'; backend.session.unpair(); }) };
-      function settings() { const v = P.playback.value, had = cur && el.contains(cur) && cur.dataset.k, a = session();
-        if (a.type !== 'Paired') return; const row = (k, l, val) => `<div class="f row" data-k="${k}"><div class="g">${l}</div><span class="t14" style="font-size:16px">${val}</span></div>`;
-        el.innerHTML = `<div class="port"><div class="vs" style="padding:27px 0 60px 112px"><h2 class="t28">Nastavení</h2><p class="t16" style="margin:4px 0 20px">Televize ${esc(a.deviceName)} je spárovaná.</p><h3 class="t20" style="margin-bottom:10px">Přehrávání</h3><div class="set" data-g="settings" data-axis="y">${caps.has('QUALITY_SELECTION') ? row('q', 'Nejvyšší kvalita', QUAL[v.maxQuality]) : ''}${caps.has('AUDIO_TRACKS') ? row('a', 'Jazyk zvuku', ord()) : ''}${caps.has('SUBTITLES') ? row('s', 'České titulky u cizího zvuku', v.subtitlesWhenForeign ? 'Zapnuto' : 'Vypnuto') : ''}${row('n', 'Přehrát další díl automaticky', v.autoplayNext ? 'Zapnuto' : 'Vypnuto')}${caps.has('SERVER_LOCATION') ? row('l', 'Umístění zdroje', 'Umístění ' + (v.serverLocation || 1)) : ''}${row('srv', 'Server', esc(a.server.name))}${row('out', 'Odpojit televizi', '')}</div></div></div>`;
-        if (had) { cur = null; focus(byKey($('[data-g]', el), had), true); } }
+        acc: () => (account().type === 'SignedIn' ? confirm('Odhlásit ze zdroje?', 'Uložené jméno a heslo se smažou. Historie a Chci vidět zůstanou.', 'Odhlásit', async () => { await backend.session.signOut(); settings(); toast('Odhlášeno'); }) : signIn(settings)),
+        hist: () => confirm('Vymazat historii?', 'Zmizí všechno rozkoukané i dokoukané. Chci vidět zůstane.', 'Vymazat', async () => { const o = await backend.library.clearHistory(); o.ok ? toast('Historie vymazána') : failToast(o); }),
+        cache: async () => { await backend.catalog.clearCache(); toast('Uložená data katalogu vymazána'); } };
+      const account = () => backend.session.state.value;
+      function settings() { const v = P.playback.value, had = cur && el.contains(cur) && cur.dataset.k;
+        const row = (k, l, val) => `<div class="f row" data-k="${k}"><div class="g">${l}</div><span class="t14" style="font-size:16px">${val}</span></div>`;
+        el.innerHTML = `<div class="port"><div class="vs" style="padding:27px 0 60px 112px"><h2 class="t28">Nastavení</h2><p class="t16" style="margin:4px 0 20px">Nastavení, historie i účet zůstávají jen v této televizi.</p><h3 class="t20" style="margin-bottom:10px">Přehrávání</h3><div class="set" data-g="settings" data-axis="y">${caps.has('QUALITY_SELECTION') ? row('q', 'Nejvyšší kvalita', QUAL[v.maxQuality]) : ''}${caps.has('AUDIO_TRACKS') ? row('a', 'Jazyk zvuku', ord()) : ''}${caps.has('SUBTITLES') ? row('s', 'České titulky u cizího zvuku', v.subtitlesWhenForeign ? 'Zapnuto' : 'Vypnuto') : ''}${row('n', 'Přehrát další díl automaticky', v.autoplayNext ? 'Zapnuto' : 'Vypnuto')}</div><h3 class="t20" style="margin:18px 0 10px">Účet a data</h3><div class="set" data-g="settings:data" data-axis="y">${row('acc', 'Účet ke zdroji', account().type === 'SignedIn' ? esc(account().displayName) : 'Nepřihlášeno')}${row('hist', 'Vymazat historii', '')}${row('cache', 'Vymazat uložená data katalogu', '')}</div></div></div>`;
+        if (had) { cur = null; focus(byKey(el, had), true); } }
       s.reload = settings; settings(); return s;
     }
 
-    /** První spuštění a znovuspárování: najít server → spárovat telefonem. Bez spárování není co ukázat, proto tu není lišta. */
-    function setupScreen() {
-      const el = mk(), s = { el }; let off, timers = [], busy = false, mode = '', q = '', serversFound = [];
-      const later = (f, ms) => timers.push(setTimeout(f, ms));
-      const stop = () => { off?.(); off = null; timers.forEach(clearTimeout); timers = []; };
-      const put = (html) => { el.innerHTML = html; if (s === setup) { cur = null; if (!closed) ensure(); } };
-      const note = (h) => { const n = $('.st', el); if (n) n.innerHTML = h; };
-      const error = (o) => note(`<b style="color:var(--ink)">${ERR[o.error.code][0]}.</b> ${ERR[o.error.code][1]}`);
-      async function connect(address) {
-        if (busy) return; busy = true; const at = mode; note('Připojuji…'); const o = await backend.session.connect(address); busy = false;
-        if (s !== setup || at !== mode) return; if (o.ok) pair(); else error(o);
+    /** Přihlášení ke zdroji. V aplikaci píše systémová klávesnice, která umí i telefon; tady ji zastupuje jednoduchá náhrada. */
+    function signIn(done) {
+      const el = mk(), val = { user: '', pass: '' }, keys = [...'abcdefghijklmnopqrstuvwxyz0123456789.-_@!?']; let field = 'user', big = false, show = false, busy = false;
+      el.innerHTML = `<div style="position:absolute;left:112px;top:27px;width:380px"><h2 class="t28">Účet ke zdroji</h2><p class="t16 st" style="margin:6px 0 16px;min-height:44px"></p><div class="set" style="width:380px" data-g="login" data-axis="y" data-right="loginkb" data-nodown></div></div><div style="position:absolute;left:540px;top:27px"><div class="btns" data-g="loginkeys" data-axis="x" data-left="login" data-noup style="margin:0 0 12px;gap:6px">${pill('big', 'ABC')}${pill('del', 'Smazat')}</div><div class="kb" data-g="loginkb" data-axis="grid" data-cols="6" data-left="login" data-nodown></div></div>`;
+      const form = $('[data-g=login]', el), kb = $('.kb', el), note = (h) => { $('.st', el).innerHTML = h; }, HINT = 'Je nepovinný. Údaje zůstanou zašifrované jen v této televizi.';
+      const redraw = (g, html) => { const k = cur && g.contains(cur) && cur.dataset.k; g.innerHTML = html; if (k) { cur = null; focus(byKey(g, k), true); } };
+      const drawForm = () => { const row = (k, l, v) => `<div class="f row${field === k ? ' cur' : ''}" data-k="${k}" data-say="${l}"><div class="g"><div class="t14">${l}</div><div class="one" style="min-height:22px">${esc(v)}${field === k ? '<span style="color:var(--accent)">|</span>' : ''}</div></div></div>`;
+        redraw(form, row('user', 'Jméno', val.user) + row('pass', 'Heslo', show ? val.pass : '•'.repeat(val.pass.length)) + `<div class="f row" data-k="show"><div class="g">${show ? 'Skrýt heslo' : 'Ukázat heslo'}</div></div><div class="f row" data-k="go"><div class="g">Přihlásit se</div></div>`); };
+      const drawKeys = () => redraw(kb, keys.map((k) => `<div class="f key" data-k="${k}">${big ? k.toUpperCase() : k}</div>`).join(''));
+      async function send() {
+        if (busy) return; if (!val.user.trim() || !val.pass) return note('<b style="color:var(--ink)">Vyplňte jméno i heslo.</b>');
+        busy = true; note('Přihlašuji…'); const o = await backend.session.signIn(val.user, [...val.pass]); busy = false; if (!stack.includes(s)) return;
+        if (!o.ok) return note(`<b style="color:var(--ink)">${ERR[o.error.code][0]}.</b> ${o.error.code === 'AUTH_FAILED' ? 'Opravte jméno nebo heslo.' : ERR[o.error.code][1]}`);
+        val.pass = ''; pop(); toast('Přihlášeno'); done?.();
       }
-      /** auto: jediný nalezený server se připojí sám. Když divák server mění, vybere si vždy sám. */
-      function find(auto) {
-        stop(); mode = 'find'; serversFound = []; let slow = false, tried = false;
-        put('<div class="setup"><h2 class="t28">Hledám domácí server</h2><p class="t16 st">Televize musí být ve stejné síti jako server.</p><div class="set" data-g="servers" data-axis="y"></div></div>');
-        const box = $('.set', el), row = (k, i, l, sub) => `<div class="f row" data-k="${k}">${ico(i)}<div class="g"><div>${esc(l)}</div>${sub ? `<div class="t14">${esc(sub)}</div>` : ''}</div></div>`;
-        const draw = () => {
-          const had = cur && box.contains(cur) && cur.dataset.k, n = serversFound.length; if (n > 1 || (n && !auto) || slow) $('h2', el).textContent = n ? 'Vyberte server' : 'Server se zatím nenašel';
-          box.innerHTML = serversFound.map((x, i) => row('s' + i, 'house', x.name, x.address.replace('https://', ''))).join('') + (n ? '' : row('load', 'magnifying-glass', slow ? 'Hledám dál…' : 'Hledám…')) + (slow || n ? row('manual', 'plus', 'Zadat adresu ručně') : '');
-          items(box).forEach((f) => { f._act = () => { const k = f.dataset.k; if (k === 'manual') manual(); else if (k !== 'load') connect(serversFound[+k.slice(1)].address); return true; }; });
-          if (had) { cur = null; focus(byKey(box, had) || items(box)[0], true); }
-        };
-        draw(); if (s === setup && !closed) ensure();
-        off = backend.session.findServers().observe((l) => {
-          serversFound = l; if (l.length) draw();
-          if (auto && l.length === 1) later(() => { if (serversFound.length === 1 && mode === 'find' && !tried) { tried = true; connect(serversFound[0].address); } }, 1200);
-        });
-        later(() => { if (!serversFound.length) { slow = true; note('Zkontrolujte, že server běží. Hledám dál, nebo zadejte jeho adresu ručně.'); draw(); } }, 10000);
-      }
-      function manual() {
-        stop(); mode = 'manual'; q = ''; const keys = [...'abcdefghijklmnopqrstuvwxyz0123456789.-:'];
-        put(`<div style="position:absolute;left:112px;top:27px"><div class="query" style="width:500px;font-size:20px"><span></span><i></i></div><div class="btns" data-g="addrtop" data-axis="x" style="margin:12px 0 10px">${pill('go', 'Připojit')}${pill('del', 'Smazat')}</div><div class="kb" data-g="addr" data-axis="grid" data-cols="6" data-nodown>${keys.map((k) => `<div class="f key" data-k="${k}">${k.toUpperCase()}</div>`).join('')}</div></div><div style="position:absolute;left:470px;top:149px;width:420px"><h2 class="t20">Adresa serveru</h2><p class="t16 st" style="margin-top:8px">Najdete ji na stránce správy serveru, třeba doma.example.</p></div>`);
-        items($('[data-g=addr]', el)).forEach((f) => { f._act = () => { if (q.length < 40) q += f.dataset.k; type(); return true; }; });
-        $('[data-k=del]', el)._act = () => { q = q.slice(0, -1); type(); return true; };
-        $('[data-k=go]', el)._act = () => { q ? connect(q) : note('Nejdřív napište adresu serveru.'); return true; };
-        enter($('[data-g=addr]', el));
-      }
-      const type = () => { $('.query span', el).textContent = q; };
-      function pair(lead) {
-        stop(); mode = 'pair'; const { server } = session();
-        put(`<div class="pair"><div class="qr"></div><div style="width:480px"><h2 class="t28">${lead ? ERR.DEVICE_REVOKED[0] : 'Spárujte televizi telefonem'}</h2><ol><li>Připojte telefon ke stejné Wi-Fi jako televizi.</li><li>Namiřte fotoaparát na kód, nebo otevřete <b class="u"></b></li><li>Přihlaste se jako správce a opište tento kód:</li></ol><div class="code">····</div><p class="t16 st" style="margin:10px 0 18px">Připravuji…</p><div class="btns" data-g="pair" data-axis="x">${pill('other', 'Jiný server')}</div></div></div>`);
-        const btns = $('.btns', el); $('[data-k=other]', btns)._act = () => { find(false); return true; };
-        off = backend.session.pairWithPhone().observe((p) => {
-          if (mode !== 'pair') return;
-          if (p.type === 'Waiting') { $('.u', el).textContent = p.url.replace('https://', ''); $('.code', el).textContent = p.code; $('.qr', el).innerHTML = qr(); note(`Čekám na telefon (v ukázce se připojí sám). Server: ${esc(server.name)}`); }
-          if (p.type === 'Verifying') note('Ověřuji…');
-          if (p.type === 'Failed') { error(p); btns.insertAdjacentHTML('afterbegin', pill('retry', 'Zkusit znovu', 'arrow-counter-clockwise')); $('[data-k=retry]', btns)._act = () => { pair(lead); return true; }; }
-        });
-      }
-      s.begin = (how) => { const t = session().type; if (t === 'NoServer') find(true); else if (how === 'find') find(false); else pair(how === 'revoked'); };
-      s.key = (k) => { if (k === 'back' && mode === 'manual' && q && cur && el.contains(cur)) { q = q.slice(0, -1); type(); explain('Při psaní Zpět maže poslední znak. Na prázdném poli vede zpátky na hledání.'); return true; } };
-      s.back = () => { if (mode === 'manual') { find(false); return true; } if (mode === 'find' && session().type === 'Unpaired') { pair(); return true; } return false; };
-      s.gone = stop; return s;
+      const s = { el, gone: () => { val.pass = ''; }, act(f) { const k = f.dataset.k;
+        if (kb.contains(f)) { if (val[field].length < 60) val[field] += big ? k.toUpperCase() : k; drawForm(); }
+        else if (k === 'big') { big = !big; f.textContent = big ? 'abc' : 'ABC'; drawKeys(); } else if (k === 'del') { val[field] = val[field].slice(0, -1); drawForm(); }
+        else if (k === 'show') { show = !show; drawForm(); } else if (k === 'go') send(); else { field = k; drawForm(); enter(kb); } },
+        key(k) { if (k === 'back' && cur && kb.contains(cur)) { if (val[field]) { val[field] = val[field].slice(0, -1); drawForm(); } else focus(byKey(form, field)); explain('Při psaní Zpět maže poslední znak. Na prázdném poli vrátí k formuláři.'); return true; } } };
+      note(HINT); drawForm(); drawKeys(); push(s);
     }
-    // Jen vzhled QR kódu, nedá se načíst.
-    const qr = () => { let o = '', v = 7; for (let y = 0; y < 25; y++) for (let x = 0; x < 25; x++) { v = (v * 73 + 41) % 251; const f = [[0, 0], [18, 0], [0, 18]].find(([a, b]) => x >= a - 1 && x < a + 8 && y >= b - 1 && y < b + 8); let on = v % 2; if (f) { const a = x - f[0], b = y - f[1], r = Math.max(Math.abs(a - 3), Math.abs(b - 3)); on = r === 3 || r <= 1; } if (on) o += `M${x} ${y}h1v1h-1z`; } return `<svg viewBox="0 0 25 25" shape-rendering="crispEdges"><path d="${o}" fill="#0a0a0a"/></svg>`; };
 
     function detail(t) {
       const id = t.episode ? t.episode.seriesId : t.id, el = mk(); let d = null, si = 0;
@@ -336,7 +308,7 @@
       function episodes(keepFocus) { const box = $('.eps', el), l = d.seasons[si].episodes; box.innerHTML = `<div class="track" data-g="episodes" data-axis="x" data-top="110">${l.map((e) => cardHtml(e, 'WIDE')).join('')}</div>`; const g = $('.track', box); wire(g, l, (e) => play(e, 'RESUME'), 'episodes'); const n = l.find((e) => e.id === d.primaryPlay?.id); if (n) g.dataset.last = n.id; note(n || l[0]); if (!keepFocus) return; }
       async function load() {
         const first = !d; const o = await backend.catalog.detail(id); if (!el.isConnected) return;
-        if (!o.ok) { head.innerHTML = ''; more.innerHTML = stateBox(o.error.code); $('.f', more)._act = () => { more.innerHTML = ''; drawHead(t, true); cur = null; ensure(); load(); return true; }; cur = null; return s === top() && ensure(); }
+        if (!o.ok) { head.innerHTML = ''; more.innerHTML = stateBox(o.error.code); $('.f', more)._act = retry(o.error.code, () => { more.innerHTML = ''; drawHead(t, true); cur = null; ensure(); load(); }); cur = null; return s === top() && ensure(); }
         d = o.value; keep(() => drawHead(d.card)); bg.style.backgroundImage = ART.wide(d.card.art);
         if (d.seasons.length) { if (first) si = Math.max(0, d.seasons.findIndex((x) => x.number === d.primaryPlay?.episode.season)); keep(() => { let z = $('.sz', more); if (!z) { more.insertAdjacentHTML('afterbegin', '<div class="sz"></div>'); z = $('.sz', more); } z.innerHTML = `<div class="zone" style="padding-top:26px"><h3 class="t20">Díly</h3>${d.seasons.length > 1 ? `<div class="track tight" style="padding-bottom:16px" data-g="seasons" data-axis="x" data-top="16">${d.seasons.map((x, i) => pill(i, `${x.number}. série`, null, i === si ? 'def' : '')).join('')}</div>` : ''}</div><div class="zone eps"></div><p class="t16 note one" style="padding:12px 48px 0 112px"></p>`; episodes(); }); }
         if (first && caps.has('SIMILAR_TITLES')) backend.catalog.similar(id).then((r) => { if (!r.ok || !r.value.length || !el.isConnected) return; more.insertAdjacentHTML('beforeend', `<div class="zone" style="padding-top:26px"><h3 class="t20">${d.card.kind === 'SERIES' ? 'Podobné seriály' : 'Podobné filmy'}</h3><div class="track" data-g="similar" data-axis="x" data-top="90">${r.value.map((x) => cardHtml(x, 'POSTER')).join('')}</div></div>`); wire($('[data-g=similar]', more), r.value, detail); });
@@ -384,7 +356,7 @@
         nx.innerHTML = `<div class="next"><p class="t20">${ask ? 'Ještě se díváte?' : 'Následuje'}</p><div class="pic" style='background-image:${ART.wide(n.art)}'></div><p class="t16 one" style="color:var(--ink)">${epName(n)} · ${esc(n.episode.name)}</p><div class="btns" data-g="next" data-axis="x">${pill('now', count ? 'Pustit (10)' : 'Pustit', 'play')}${pill('stay', 'Titulky')}</div></div>`; const b = $('[data-k=now]', nx); b._act = () => { swap(n); return true; }; $('[data-k=stay]', nx)._act = () => { nxOff = true; closeNext(); return true; }; focus(b);
         const iv = setInterval(() => { if (!nxShown || stop) return clearInterval(iv); if (!count) return clearInterval(iv); if (--c <= 0) { clearInterval(iv); return swap(n, true); } b.lastChild.textContent = `Pustit (${c})`; }, 1000); }
       /** Chyba přes celý přehrávač, „Zkusit znovu“ ho otevře od `again`. */
-      function broken(code, again) { clearInterval(tick); clearTimeout(hideT); clearTimeout(commitT); while (overlays.length) closeOver(); playing = nxShown = false; el.classList.remove('ctl', 'scrub'); video.classList.remove('run'); video.style.opacity = .25; subs.textContent = ''; nx.innerHTML = stateBox(code, 'Zkusit znovu'); $('.f', nx)._act = () => { stack.pop(); s.gone(); el.remove(); play(t, again); return true; }; ps = null; s.key = () => false; s.back = null; cur = null; return s === top() && enter($('[data-g]', nx)); }
+      function broken(code, again) { clearInterval(tick); clearTimeout(hideT); clearTimeout(commitT); while (overlays.length) closeOver(); playing = nxShown = false; el.classList.remove('ctl', 'scrub'); video.classList.remove('run'); video.style.opacity = .25; subs.textContent = ''; nx.innerHTML = stateBox(code); $('.f', nx)._act = retry(code, () => { stack.pop(); s.gone(); el.remove(); play(t, again); }); ps = null; s.key = () => false; s.back = null; cur = null; return s === top() && enter($('[data-g]', nx)); }
       /** Přehrávač ohlásil, že adresa nejde číst. Jednou si řekneme o novou sami, druhé selhání do minuty ukážeme. */
       async function renew() {
         renewing = true; rep('Position'); if (performance.now() - renewedAt < 60000) return broken('SERVICE_DOWN', 'RESUME');
@@ -405,10 +377,11 @@
     const RULES = {
       shelf: 'Vlevo a vpravo se projíždí řada, nahoru a dolů se mění řada. Každá řada si pamatuje, kde jste skončili. Podržte OK pro další možnosti.',
       rail: 'Lišta se s fokusem rozbalí. Obrazovka se přepne až po OK, takže projetí lišty nic nenačítá.', chips: 'Řazení a filtr se kombinují a použijí se až po OK, protože sahají na síť. Žánry jsou v mřížce na pár stisků, ne ve dvacetičlenné řadě.', grid: 'Název a hodnocení vybraného plakátu jsou vždy dole na stejném místě.',
+      login: 'OK na poli přejde na klávesnici. V aplikaci se otevře systémová, do které jde psát i z telefonu.', loginkb: 'Zpět maže poslední znak, na prázdném poli vrátí k formuláři.', loginkeys: 'Vlevo se vrátíte k formuláři.',
       kb: 'Klávesnice zůstává vedle výsledků. Vpravo z posledního sloupce skočí fokus na výsledky.', kbtop: 'Hlasové zadání je první volba, psaní ovladačem až záloha.', results: 'Vlevo z prvního sloupce vrátí fokus na klávesnici.',
       actions: 'Fokus začíná na nejpravděpodobnější akci: jedno OK a hraje.', seasons: 'Série se přepíná už fokusem. Díly jsou v paměti, nic se nestahuje.', episodes: 'Díly jsou vodorovně. Pod nimi je další řada jen jeden stisk daleko, i když má série 24 dílů.', similar: 'Podobné tituly. Zpět vrátí na předchozí detail.',
       line: 'Fokus je na časové ose. Vlevo a vpravo posouvá o 10 sekund, opakovaně i podržením. OK pozastaví.', pbtns: 'Tlačítka jsou pod osou. Nahoru vrátí k posouvání.', next: 'Další díl se nabídne při závěrečných titulcích. Po třech dílech bez zásahu se aplikace zeptá.',
-      panel: 'Panel zamkne fokus a otevře se na platné volbě. Zpět ho zavře beze změny.', dialog: 'U nevratných kroků začíná fokus na bezpečné volbě.', settings: 'OK ukáže všechny možnosti najednou. Nic se nepřepíná naslepo.', pair: 'Kód potvrdí správce na telefonu. Na televizi se nemusí psát nic.', servers: 'Jediný nalezený server se připojí sám. Když jich je víc, vyberete si.', addr: 'Ruční adresa je záloha, když se server v síti nenajde.', addrtop: 'Ruční adresa je záloha, když se server v síti nenajde.', state: 'Chyba řekne, co se stalo, a nabídne jednu akci.', my: 'Rozkoukané je první, protože kvůli němu se sem chodí nejčastěji.', backrail: 'Zpět z obsahu otevře lištu na právě vybrané položce.',
+      panel: 'Panel zamkne fokus a otevře se na platné volbě. Zpět ho zavře beze změny.', dialog: 'U nevratných kroků začíná fokus na bezpečné volbě.', settings: 'OK ukáže všechny možnosti najednou. Nic se nepřepíná naslepo.', state: 'Chyba řekne, co se stalo, a nabídne jednu akci.', my: 'Rozkoukané je první, protože kvůli němu se sem chodí nejčastěji.', backrail: 'Zpět z obsahu otevře lištu na právě vybrané položce.',
     };
     const SCREENS = { home: homeScreen, movies: () => browseScreen('MOVIE'), series: () => browseScreen('SERIES'), search: searchScreen, my: myScreen, settings: settingsScreen };
 
@@ -418,24 +391,18 @@
     stage.addEventListener('click', (e) => { stage.focus({ preventScroll: true }); if (closed) return; const f = e.target.closest('.f'); if (f && scopeEl2(f)) { focus(f); click(f); } });
     const scopeEl2 = (f) => (overlays.length ? overlays.at(-1).el.contains(f) : true);
 
-    function clear() { while (overlays.length) overlays.pop().el.remove(); while (stack.length) { const s = stack.pop(); s.gone?.(); s.el.remove(); } Object.keys(tabs).forEach((k) => { tabs[k].gone?.(); tabs[k].el.remove(); delete tabs[k]; }); if (setup) { setup.gone(); setup.el.remove(); setup = null; } okDown = false; clearTimeout(okT); cur = null; }
-    function start(how) {
+    function clear() { while (overlays.length) overlays.pop().el.remove(); while (stack.length) { const s = stack.pop(); s.gone?.(); s.el.remove(); } Object.keys(tabs).forEach((k) => { tabs[k].gone?.(); tabs[k].el.remove(); delete tabs[k]; }); okDown = false; clearTimeout(okT); cur = null; }
+    function start() {
       clear();
-      if (session().type === 'Paired') { go('home'); tabs.home.wantFocus = true; arrived(tabs.home); return; }
-      tab = 'home'; $$('.f', rail).forEach((f) => f.classList.toggle('sel', f.dataset.k === tab)); setup = setupScreen(); views.append(setup.el); show(); setup.begin(how);
+      tab = 'home'; $$('.f', rail).forEach((f) => f.classList.toggle('sel', f.dataset.k === tab)); go('home'); tabs.home.wantFocus = true; arrived(tabs.home);
     }
-    // Spárování a odpojení mění celou aplikaci. Odpojení, o které divák nežádal, přišlo od serveru.
-    let paired = null; backend.session.state.observe((st) => {
-      const now = st.type === 'Paired', before = paired; paired = now; if (before === null || before === now) return;
-      if (now) { start(); toast('Televize je spárovaná'); } else { const how = leaving || 'revoked'; leaving = null; start(how); }
-    });
 
     drawRail(); start();
     return {
       keyDown, keyUp, press(k) { keyDown(k, false); keyUp(k); }, focusStage: () => stage.focus({ preventScroll: true }),
       safe(v) { $('.safe').hidden = !v; },
-      reset() { $('.gtv')?.remove(); closed = false; leaving = null; start(); },
-      get focused() { return cur; }, get where() { return { tab: setup ? 'setup' : tab, depth: stack.length, overlays: overlays.length, closed, group: cur?.closest('[data-g]')?.dataset.g, key: cur?.dataset.k }; }, stage,
+      reset() { $('.gtv')?.remove(); closed = false; start(); },
+      get focused() { return cur; }, get where() { return { tab, depth: stack.length, overlays: overlays.length, closed, group: cur?.closest('[data-g]')?.dataset.g, key: cur?.dataset.k }; }, stage,
     };
   }
   root.TvPrototype = { mount };
