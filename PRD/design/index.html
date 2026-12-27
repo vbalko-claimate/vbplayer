@@ -37,7 +37,7 @@
 <h3 id="navrh-prehravac">Přehrávač</h3>
 <figure class="shot"><img src="img/prehravac.jpg" alt="Přehrávač" width="1440" height="810" loading="lazy"></figure>
 <p>Fokus je na časové ose a zůstává tam. To je celá oprava posouvání.</p>
-<div class="scroll"><table class="stack"><thead><tr><th>Tlačítko</th><th>Ovládání skryté</th><th>Fokus na ose</th></tr></thead><tbody><tr><td data-l="Tlačítko">OK</td><td data-l="Ovládání skryté">pozastaví a ukáže ovládání</td><td data-l="Fokus na ose">pozastaví nebo pustí</td></tr><tr><td data-l="Tlačítko">← →</td><td data-l="Ovládání skryté">posun o 10 s</td><td data-l="Fokus na ose">posun o 10 s, znovu a znovu</td></tr><tr><td data-l="Tlačítko">← → podržet</td><td data-l="Ovládání skryté">posun zrychluje: 10, 30, 60 s</td><td data-l="Fokus na ose">totéž, video skočí až po puštění</td></tr><tr><td data-l="Tlačítko">↑</td><td data-l="Ovládání skryté">jen ukáže informace</td><td data-l="Fokus na ose">nic</td></tr><tr><td data-l="Tlačítko">↓</td><td data-l="Ovládání skryté">jen ukáže informace</td><td data-l="Fokus na ose">přejde na tlačítka</td></tr><tr><td data-l="Tlačítko">Zpět</td><td data-l="Ovládání skryté">odejde z přehrávače</td><td data-l="Fokus na ose">zruší rozdělaný posun, pak schová ovládání</td></tr></tbody></table></div>
+<div class="scroll"><table class="stack"><thead><tr><th>Tlačítko</th><th>Ovládání skryté</th><th>Fokus na ose</th></tr></thead><tbody><tr><td data-l="Tlačítko">OK</td><td data-l="Ovládání skryté">pozastaví a ukáže ovládání</td><td data-l="Fokus na ose">pozastaví nebo pustí</td></tr><tr><td data-l="Tlačítko">← →</td><td data-l="Ovládání skryté">posun o 10 s</td><td data-l="Fokus na ose">posun o 10 s, znovu a znovu</td></tr><tr><td data-l="Tlačítko">← → podržet</td><td data-l="Ovládání skryté">posun zrychluje: 10, 30, 60 s, nejvýš jeden krok za 120 ms</td><td data-l="Fokus na ose">totéž, video skočí až po puštění</td></tr><tr><td data-l="Tlačítko">↑</td><td data-l="Ovládání skryté">jen ukáže informace</td><td data-l="Fokus na ose">nic</td></tr><tr><td data-l="Tlačítko">↓</td><td data-l="Ovládání skryté">jen ukáže informace</td><td data-l="Fokus na ose">přejde na tlačítka</td></tr><tr><td data-l="Tlačítko">Zpět</td><td data-l="Ovládání skryté">odejde z přehrávače</td><td data-l="Fokus na ose">zruší rozdělaný posun, pak schová ovládání</td></tr></tbody></table></div>
 <ul><li>Samostatné tlačítko přehrání chybí záměrně, tuhle práci dělá OK a multimediální tlačítko.</li><li>Stisky se sčítají a přehrávač skočí jednou, 0,6 s po posledním. Šest stisků neznamená šest načítání.</li><li>Další díl se nabídne při závěrečných titulcích. Po třech dílech bez zásahu se appka zeptá „Ještě se díváte?“.</li></ul>
 <h3 id="navrh-nastaveni">Nastavení</h3>
 <figure class="shot"><img src="img/nastaveni.jpg" alt="Nastavení" width="1440" height="810" loading="lazy"></figure>
@@ -112,13 +112,13 @@
 <ul><li>Každý prvek má popis pro TalkBack: název, díl, kolik zbývá. Dnes v kódu popisy obrázků ani prvků nejsou.</li><li>Kontrast textu nejméně 4,5 : 1, rámečku fokusu 3 : 1.</li><li>Titulky: 26 sp, bílé s obrysem, posunou se nad ovládání. Respektují systémové nastavení titulků.</li><li>Ukazatel a dotykový ovladač musí umět totéž co šipky.</li></ul>
 <h2 id="prirucka-kontrola-pred-vydanim">Kontrola před vydáním</h2>
 <ul class="check"><li>Celá appka projde jen šipkami, OK a Zpět.</li><li>Opakované Zpět odkudkoli skončí na ploše Google TV.</li><li>Na obrazovce svítí vždy právě jeden prvek, i při načítání.</li><li>Vybraný prvek je celý v bezpečné zóně.</li><li>Šest stisků vpravo při přehrávání posune video o minutu.</li><li>Odpojená síť nikde neukáže prázdno ani „nic nenalezeno“.</li><li>Stisk Domů pozastaví video a uloží pozici.</li><li>Žádný text pod 14 sp.</li><li>Vše je čitelné ze tří metrů na skutečné televizi.</li><li>Vyzkoušeno na nejslabším podporovaném zařízení.</li></ul></div></div></section><section aria-labelledby="kontrakt"><div class="band head"><div class="w"><h2 id="kontrakt">Kontrakt mezi rozhraním a backendem</h2><p>Pět portů, díky kterým jde backend vyměnit bez zásahu do obrazovek.</p><div class="scroll toc"><a href="#kontrakt-kde-kontrakt-lezi">Kde kontrakt leží</a><a href="#kontrakt-moduly">Moduly</a><a href="#kontrakt-pet-portu">Pět portů</a><a href="#kontrakt-pravidla">Pravidla</a><a href="#kontrakt-zdroj-a-ucet">Zdroj a účet</a><a href="#kontrakt-chyby">Chyby</a><a href="#kontrakt-katalog-a-schopnosti">Katalog a schopnosti</a><a href="#kontrakt-varianty-a-titulky">Varianty a titulky</a><a href="#kontrakt-prubeh-prehravani">Průběh přehrávání</a><a href="#kontrakt-rychlost">Rychlost</a><a href="#kontrakt-verze">Verze</a><a href="#kontrakt-kontraktni-testy">Kontraktní testy</a><a href="#kontrakt-cely-kontrakt">Celý kontrakt</a></div></div></div><div class="band"><div class="w doc"><p>Rozhraní zná jen sadu rozhraní v Kotlinu a jejich datové typy. Neví, jestli za nimi je přímé volání zdroje, nebo testovací data. Prototyp nahoře to dokazuje: běží nad falešným backendem se stejným kontraktem.</p>
-<figure><div class="lay"><div><h4>:tv-ui</h4><p>Obrazovky, fokus, přehrávač, texty</p></div><i>volá</i><div class="mid"><h4>:contract</h4><p>5 portů, typy, kódy chyb</p></div><i>plní</i><div class="many"><div><h4>:backend-direct</h4><p>místní data a zdroj přes adaptér</p></div><div><h4>:backend-fake</h4><p>vývoj a testy</p></div><div class="dash"><h4>:backend-…</h4><p>cokoli dalšího</p></div></div></div></figure>
+<figure><div class="lay"><div><h4>:tv-ui</h4><p>Obrazovky, fokus, přehrávač, texty</p></div><i>volá</i><div class="mid"><h4>:contract</h4><p>5 portů, typy, kódy chyb</p></div><i>plní</i><div class="many"><div><h4>:backend-direct</h4><p>místní data a zdroj přes adaptér, skutečný i ukázkový</p></div><div class="dash"><h4>:backend-…</h4><p>cokoli dalšího</p></div></div></div></figure>
 <h2 id="kontrakt-kde-kontrakt-lezi">Kde kontrakt leží</h2>
 <p>Aplikace v Chromecastu s Google TV mluví přímo se zdrojem – žádný domácí server mezi nimi není. Jsou to dvě hranice uvnitř aplikace a každá má svůj kontrakt:</p>
-<div class="scroll"><table class="stack"><thead><tr><th>Hranice</th><th>Kontrakt</th><th>Kdo ho plní</th></tr></thead><tbody><tr><td data-l="Hranice">rozhraní a data v televizi</td><td data-l="Kontrakt"><code>TvBackend.kt</code>, tento dokument</td><td data-l="Kdo ho plní"><code>:backend-direct</code>, <code>:backend-fake</code></td></tr><tr><td data-l="Hranice">obecný backend a zdroj</td><td data-l="Kontrakt">kontrakt adaptéru 1.4 (<code>ContentAdapter</code>)</td><td data-l="Kdo ho plní"><code>:backend-sosac</code></td></tr></tbody></table></div>
+<div class="scroll"><table class="stack"><thead><tr><th>Hranice</th><th>Kontrakt</th><th>Kdo ho plní</th></tr></thead><tbody><tr><td data-l="Hranice">rozhraní a data v televizi</td><td data-l="Kontrakt"><code>TvBackend.kt</code>, tento dokument</td><td data-l="Kdo ho plní"><code>:backend-direct</code></td></tr><tr><td data-l="Hranice">obecný backend a zdroj</td><td data-l="Kontrakt">kontrakt adaptéru 1.4 (<code>ContentAdapter</code>)</td><td data-l="Kdo ho plní"><code>:backend-sosac</code></td></tr></tbody></table></div>
 <p>Výměna zdroje proto nezmění obrazovky, historii ani nastavení, jen modul zdroje a jeho výběr v <code>:app</code>. Hlídá to <code>contract/separation-tests.mjs</code>. Důvody jednotlivých voleb jsou v <a href="04-zmeny-ui-kontraktu.md">záznamu změn</a>.</p>
 <h2 id="kontrakt-moduly">Moduly</h2>
-<div class="scroll"><table class="stack"><thead><tr><th>Modul</th><th>Obsah</th><th>Smí záviset na</th></tr></thead><tbody><tr><td data-l="Modul"><code>:contract</code></td><td data-l="Obsah">rozhraní a typy, čistý Kotlin</td><td data-l="Smí záviset na">jen <code>kotlinx-coroutines-core</code></td></tr><tr><td data-l="Modul"><code>:tv-ui</code></td><td data-l="Obsah">Compose, přehrávač, texty</td><td data-l="Smí záviset na"><code>:contract</code></td></tr><tr><td data-l="Modul"><code>:backend-direct</code></td><td data-l="Obsah">místní data, mezipaměť, účet, výběr zvuku a kvality, překlad chyb</td><td data-l="Smí záviset na"><code>:contract</code></td></tr><tr><td data-l="Modul"><code>:backend-sosac</code></td><td data-l="Obsah">jen znalost zdroje: adaptér, který <code>:backend-direct</code> volá</td><td data-l="Smí záviset na"><code>:backend-direct</code></td></tr><tr><td data-l="Modul"><code>:backend-fake</code></td><td data-l="Obsah">data pro vývoj, náhledy a testy</td><td data-l="Smí záviset na"><code>:contract</code></td></tr><tr><td data-l="Modul"><code>:app</code></td><td data-l="Obsah">jediné místo, kde se vybírá backend</td><td data-l="Smí záviset na">vše</td></tr></tbody></table></div>
+<div class="scroll"><table class="stack"><thead><tr><th>Modul</th><th>Obsah</th><th>Smí záviset na</th></tr></thead><tbody><tr><td data-l="Modul"><code>:contract</code></td><td data-l="Obsah">rozhraní a typy, čistý Kotlin</td><td data-l="Smí záviset na">jen <code>kotlinx-coroutines-core</code></td></tr><tr><td data-l="Modul"><code>:tv-ui</code></td><td data-l="Obsah">Compose, přehrávač, texty</td><td data-l="Smí záviset na"><code>:contract</code></td></tr><tr><td data-l="Modul"><code>:backend-direct</code></td><td data-l="Obsah">místní data, mezipaměť, účet, výběr zvuku a kvality, překlad chyb</td><td data-l="Smí záviset na"><code>:contract</code></td></tr><tr><td data-l="Modul"><code>:backend-sosac</code></td><td data-l="Obsah">jen znalost zdroje: adaptér, který <code>:backend-direct</code> volá</td><td data-l="Smí záviset na"><code>:backend-direct</code></td></tr><tr><td data-l="Modul"><code>:backend-fake</code></td><td data-l="Obsah">ukázkový adaptér pro vývoj a testy, používá stejný <code>:backend-direct</code> jako skutečný zdroj</td><td data-l="Smí záviset na"><code>:backend-direct</code></td></tr><tr><td data-l="Modul"><code>:app</code></td><td data-l="Obsah">jediné místo, kde se vybírá backend</td><td data-l="Smí záviset na">vše</td></tr></tbody></table></div>
 <p>Hranici hlídá překladač: <code>:tv-ui</code> nemá žádný backend v závislostech, takže jeho třídy nejdou importovat.</p>
 <h2 id="kontrakt-pet-portu">Pět portů</h2>
 <div class="scroll"><table class="stack"><thead><tr><th>Port</th><th>K čemu je</th><th>Nejdůležitější záruka</th></tr></thead><tbody><tr><td data-l="Port"><code>CatalogPort</code></td><td data-l="K čemu je">Domů, procházení, hledání, detail</td><td data-l="Nejdůležitější záruka">první emise Domů obsahuje všechny řady v konečném pořadí</td></tr><tr><td data-l="Port"><code>LibraryPort</code></td><td data-l="K čemu je">rozkoukané, chci vidět, dokoukané, odebrání z historie</td><td data-l="Nejdůležitější záruka">zápis nastavuje cílový stav, opakování neškodí</td></tr><tr><td data-l="Port"><code>PlaybackPort</code></td><td data-l="K čemu je">otevření, varianty, hlášení pozice</td><td data-l="Nejdůležitější záruka">session obsahuje vše, přehrávač nic nedotahuje</td></tr><tr><td data-l="Port"><code>SessionPort</code></td><td data-l="K čemu je">volitelný účet ke zdroji, odhlášení</td><td data-l="Nejdůležitější záruka">údaje zůstávají jen v zařízení a nikdy se nelogují</td></tr><tr><td data-l="Port"><code>PreferencesPort</code></td><td data-l="K čemu je">kvalita, jazyk, titulky</td><td data-l="Nejdůležitější záruka">změna se hned projeví ve <code>StateFlow</code></td></tr></tbody></table></div>
@@ -146,7 +146,7 @@
 <h2 id="kontrakt-verze">Verze</h2>
 <ul><li>Přidané nepovinné pole nebo <code>Capability</code> zvyšuje minor.</li><li>Odebrání, přejmenování, nová povinná metoda nebo změna významu zvyšuje major.</li><li>Nový kód chyby je také major, protože rozhraní má větve pro všechny.</li></ul>
 <h2 id="kontrakt-kontraktni-testy">Kontraktní testy</h2>
-<p>33 testů v <code>contract/contract-tests.mjs</code> hlídá falešný backend. Porovnávají také názvy portů, metod, datových polí, řazení a kódů chyb s Kotlin souborem, aby se nerozešly. V projektu se z nich stane abstraktní třída <code>BackendContractTest</code>, kterou zdědí <code>:backend-direct</code> i <code>:backend-fake</code>.</p>
+<p>33 testů v <code>contract/contract-tests.mjs</code> hlídá falešný backend. Porovnávají také názvy portů, metod, datových polí, řazení a kódů chyb s Kotlin souborem, aby se nerozešly. Kotlin implementaci zkouší <code>DirectBackendTest</code> v <code>tv/backend-direct</code>.</p>
 <p>Kotlin soubor leží v <code>tv/contract</code> a překládá se s každým sestavením aplikace, varování se počítají jako chyby. Ve složce <code>contract/</code> tady je na něj jen odkaz.</p>
 <h2 id="kontrakt-cely-kontrakt">Celý kontrakt</h2>
 <figure><div class="cb"><button type="button" id="copy">Kopírovat TvBackend.kt</button><pre tabindex="0"><code id="kt"><em>/**
@@ -177,6 +177,17 @@ interface TvBackend {
     val library: LibraryPort
     val playback: PlaybackPort
     val preferences: PreferencesPort
+    <em>/** Nastavení adres zdroje; backend, který ho nemá, vrátí null a UI sekci skryje. */</em>
+    val sourceSettings: SourceSettingsPort? get() = null
+}
+
+<em>/** Adresy zdrojového API; výchozí hodnoty dodává backend. */</em>
+data class SourceEndpoints(val metadataUrl: String, val resolverUrl: String)
+
+interface SourceSettingsPort {
+    val endpoints: StateFlow&lt;SourceEndpoints&gt;
+    suspend fun update(value: SourceEndpoints): Outcome&lt;Unit&gt;
+    suspend fun reset(): Outcome&lt;Unit&gt;
 }
 
 <em>/** major = nekompatibilní změna, minor = jen přidané nepovinné věci. */</em>
@@ -355,6 +366,7 @@ interface LibraryPort {
     suspend fun clearHistory(): Outcome&lt;Unit&gt;
 }
 
+<em>/** [finished]: dokoukané filmy a celé seriály, ne jednotlivé díly. */</em>
 data class Library(val inProgress: List&lt;TitleCard&gt;, val watchlist: List&lt;TitleCard&gt;, val finished: List&lt;TitleCard&gt;)
 
 <em>// ───────────────────────────── přehrávání ─────────────────────────────</em>
@@ -422,8 +434,11 @@ sealed interface PlaybackEvent {
 
 interface SessionPort {
     val state: StateFlow&lt;SessionState&gt;
-    <em>/** Volitelné přihlášení ke zdroji. Údaje zůstávají jen v tomto zařízení a nikdy se nelogují. */</em>
+    <em>/** Ověří údaje a při úspěchu je uloží. Údaje zůstávají jen v tomto zařízení a nikdy se nelogují. */</em>
     suspend fun signIn(user: String, password: CharArray): Outcome&lt;Unit&gt;
+    <em>/** Ověří údaje u zdroje bez uložení; vrací AUTH_FAILED, když nesedí. */</em>
+    suspend fun verify(user: String, password: CharArray): Outcome&lt;Unit&gt; =
+        Outcome.Failed(BackendError(ErrorCode.UNSUPPORTED, "verify not supported"))
     <em>/** Smaže uložené údaje. Funguje i bez sítě, historie a Chci vidět zůstanou. */</em>
     suspend fun signOut()
 }

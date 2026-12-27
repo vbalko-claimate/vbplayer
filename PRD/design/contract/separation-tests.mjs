@@ -23,5 +23,5 @@ test(':app zdroj jen vybírá: závislost v sestavení a jediný soubor', () => 
 });
 test('Rozhraní závisí jen na kontraktu, zdroj jen na obecné části', () => {
   const deps = (m) => [...readFileSync(join(TV, m, 'build.gradle.kts'), 'utf8').matchAll(/project\(":([\w-]+)"\)/g)].map((x) => x[1]);
-  assert.deepEqual(deps('contract'), []); for (const m of ['tv-ui', ...GENERIC]) assert.deepEqual(deps(m), ['contract'], m); for (const m of sources) assert.deepEqual(deps(m), ['backend-direct'], m);
+  assert.deepEqual(deps('contract'), []); for (const m of ['tv-ui', 'backend-direct']) assert.deepEqual(deps(m), ['contract'], m); for (const m of ['backend-fake', ...sources]) assert.deepEqual(deps(m), ['backend-direct'], m);
 });

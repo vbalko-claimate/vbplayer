@@ -496,7 +496,7 @@ tv/
       SosacClient.kt    // HTTP klient zdroje
       SosacMapper.kt    // mapování odpovědí zdroje na modely
       SosacConfig.kt    // konfigurace adaptéru
-  backend-fake/         // vymyšlená data pro vývoj a testy
+  backend-fake/         // ukázkový ContentAdapter pro vývoj a testy
   app/                  // SourceRegistry.kt: jediné místo, kde se vybírá zdroj
 ```
 

@@ -3,6 +3,10 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+val versionNameOverride = System.getenv("VBPLAYER_VERSION_NAME")?.takeIf { it.isNotBlank() }
+val versionCodeOverride = System.getenv("VBPLAYER_VERSION_CODE")?.toIntOrNull()
+val keystorePath = System.getenv("VBPLAYER_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+
 android {
     namespace = "app.vbplayer"
     compileSdk {
@@ -14,12 +18,29 @@ android {
         applicationId = "app.vbplayer"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = "0.1.0"
+        // Výchozí odpovídá poslednímu vydání; release skript/workflow předává verzi z Gitu (v0.2.5 → 1000002005).
+        versionCode = versionCodeOverride ?: 1_000_002_004
+        versionName = versionNameOverride ?: "0.2.4"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+    signingConfigs {
+        if (keystorePath != null) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("VBPLAYER_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("VBPLAYER_KEY_ALIAS")
+                keyPassword = System.getenv("VBPLAYER_KEY_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            // CI použije stejný klíč z secretu, aby OTA seděla na nainstalovanou appku.
+            signingConfig = if (keystorePath != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
+        }
     }
     lint {
         abortOnError = true

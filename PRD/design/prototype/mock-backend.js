@@ -226,6 +226,7 @@ Spis Meridian|2026|1|8|49|desert|crime,thriller|7.2|Archivářka najde vlastní 
       session: {
         state: session,
         signIn: (user, password) => net(300, () => { const good = user.trim() && password.length; if (Array.isArray(password)) password.fill(''); if (!good || scenario === 'authfail') return fail('AUTH_FAILED'); session.set({ type: 'SignedIn', displayName: user.trim() }); return ok(null); }),
+        verify: (user, password) => net(300, () => { const good = user.trim() && password.length; if (Array.isArray(password)) password.fill(''); return good && scenario !== 'authfail' ? ok(null) : fail('AUTH_FAILED'); }),
         async signOut() { session.set({ type: 'Guest' }); },
       },
       preferences: { playback: prefs, async update(v) { prefs.set(clone(v)); } },

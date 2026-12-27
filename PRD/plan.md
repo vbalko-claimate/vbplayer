@@ -13,7 +13,7 @@ Pořadí má jeden důvod: **co nejdřív přehrát video na skutečné televizi
 | DC-01 Návrh UI | hotové obrazovky, příručka a prototyp; obrazovky bez hledání serveru a párování |
 | DC-02 Kontrakt | `TvBackend.kt` v `tv/contract` je v přímém režimu (bez serveru, lokální účet), [záznam změn](design/04-zmeny-ui-kontraktu.md); Kotlin se překládá |
 | DC-03 Shoda UI a API | tabulka v zadání; kontraktní testy hlídají shodu prototypu, mocku a Kotlin kontraktu |
-| DC-04 Adaptér | [kontrakt 1.4](prd/kontrakt%20metatada.md) je hotový a CI hlídá oddělení zdroje; kód `:backend-direct` i `:backend-sosac` chybí |
+| DC-04 Adaptér | [kontrakt 1.4](prd/kontrakt%20metatada.md) je hotový a CI hlídá oddělení zdroje; `:backend-direct` má rozhraní adaptéru a místní data, `:backend-sosac` je prázdný |
 
 ## Struktura projektu
 
@@ -40,10 +40,13 @@ Repozitář, sestavení aplikace, CI.
 ### 2. První přehrání na televizi
 Nejtenčí možný průchod: spustit aplikaci, zobrazit jednu řadu z `:backend-fake`, pustit film, uložit pozici lokálně. Místní úložiště vzniká rovnou v `:backend-direct`, kde ho použije i skutečný zdroj. Aplikace používá `Media3` a lokální úložiště.
 **Hotovo, když** na vaší televizi film hraje do 5 s, jde posouvat a po restartu televize pokračuje.
+**Stav 27. 12. 2026:** v emulátoru Google TV hotovo, na Chromecastu ještě nevyzkoušeno. Hraje Full HD film, posun, podržený posun, další díl v pokračování, výpadek sítě a pokračování po restartu zařízení. První obraz přišel za 1 až 2,5 s z rychlého serveru, u pomalého archivu až za 11 s.
+Ukázková data jsou proti původnímu plánu adaptér nad `:backend-direct`, aby se místní data zkoušela na stejném kódu jako u skutečného zdroje.
+Soubor mkv nebo webm s rejstříkem jen na konci se před startem stahoval celý (47 s). S formáty skutečného zdroje se to musí ověřit v etapě 3.
 **Tady se rozhodne,** zda stačí přehrávání bez překódování.
 
 ### 3. Skutečný zdroj
-Obecný `:backend-direct` (mezipaměť, historie, převod titulků do UTF-8, účet v Android Keystore, obnovení adresy) a `:backend-sosac` jako adaptér: čtení JSON API zdroje a resolve přehrávání.
+Obecný `:backend-direct` (zbývá mezipaměť, převod titulků do UTF-8 a účet v Android Keystore) a `:backend-sosac` jako adaptér: čtení JSON API zdroje a resolve přehrávání.
 **Hotovo, když** projde stejnými testy jako `:backend-fake`, při odpojeném zdroji jde katalog procházet z cache a přidání adaptéru nezměnilo nic v `:tv-ui`, `:contract` ani `:backend-direct` a v `:app` jen výběr zdroje.
 
 ### 4. Obrazovky
@@ -83,7 +86,7 @@ Pět lidí na vlastní televizi: pokračuj v seriálu, vrať se o minutu, najdi 
 ## Co potřebuji od vás
 
 1. **Potvrzení zdroje.** Cílový zdroj je Sosáč / Streamuj.tv s vlastním účtem; pro vývoj je `:backend-fake`.
-2. **Zařízení.** Chromecast s Google TV / Google TV Streamer a zda na něm jde zapnout vývojářský režim.
+2. **Zařízení.** Chromecast s Google TV HD se zapnutým laděním.
 3. **Volitelný účet ke zdroji** pro testování obsahu, který vyžaduje přihlášení (nikdy se neukládá do repa).
 
 Etapa 2 na účtu nezávisí. Účet je potřeba až v etapě 3 při ověřování skutečného zdroje.

@@ -1,5 +1,6 @@
 plugins {
     alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
@@ -20,4 +21,7 @@ android {
 
 dependencies {
     api(project(":contract"))
+    implementation(libs.serialization.json)
+    testImplementation(libs.junit)
+    testImplementation(libs.coroutines.test)
 }

@@ -10,7 +10,7 @@ Aplikace v Chromecastu s Google TV mluví přímo se zdrojem – žádný domác
 
 | Hranice | Kontrakt | Kdo ho plní |
 |---|---|---|
-| rozhraní a data v televizi | `TvBackend.kt`, tento dokument | `:backend-direct`, `:backend-fake` |
+| rozhraní a data v televizi | `TvBackend.kt`, tento dokument | `:backend-direct` |
 | obecný backend a zdroj | kontrakt adaptéru 1.4 (`ContentAdapter`) | `:backend-sosac` |
 
 Výměna zdroje proto nezmění obrazovky, historii ani nastavení, jen modul zdroje a jeho výběr v `:app`. Hlídá to `contract/separation-tests.mjs`. Důvody jednotlivých voleb jsou v [záznamu změn](04-zmeny-ui-kontraktu.md).
@@ -23,7 +23,7 @@ Výměna zdroje proto nezmění obrazovky, historii ani nastavení, jen modul zd
 | `:tv-ui` | Compose, přehrávač, texty | `:contract` |
 | `:backend-direct` | místní data, mezipaměť, účet, výběr zvuku a kvality, překlad chyb | `:contract` |
 | `:backend-sosac` | jen znalost zdroje: adaptér, který `:backend-direct` volá | `:backend-direct` |
-| `:backend-fake` | data pro vývoj, náhledy a testy | `:contract` |
+| `:backend-fake` | ukázkový adaptér pro vývoj a testy, používá stejný `:backend-direct` jako skutečný zdroj | `:backend-direct` |
 | `:app` | jediné místo, kde se vybírá backend | vše |
 
 Hranici hlídá překladač: `:tv-ui` nemá žádný backend v závislostech, takže jeho třídy nejdou importovat.
@@ -125,7 +125,7 @@ Hodnoty jsou návrh. Skutečné časy jsem neměřil.
 
 ## Kontraktní testy
 
-33 testů v `contract/contract-tests.mjs` hlídá falešný backend. Porovnávají také názvy portů, metod, datových polí, řazení a kódů chyb s Kotlin souborem, aby se nerozešly. V projektu se z nich stane abstraktní třída `BackendContractTest`, kterou zdědí `:backend-direct` i `:backend-fake`.
+33 testů v `contract/contract-tests.mjs` hlídá falešný backend. Porovnávají také názvy portů, metod, datových polí, řazení a kódů chyb s Kotlin souborem, aby se nerozešly. Kotlin implementaci zkouší `DirectBackendTest` v `tv/backend-direct`.
 
 Kotlin soubor leží v `tv/contract` a překládá se s každým sestavením aplikace, varování se počítají jako chyby. Ve složce `contract/` tady je na něj jen odkaz.
 

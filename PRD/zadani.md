@@ -23,7 +23,7 @@ Aplikace zná zdroj jen přes rozhraní adaptéru, jak žádá prd-abs (NFR-06).
 | Co | Modul | K čemu |
 |---|---|---|
 | zdroj | `:backend-sosac` | cílový zdroj: veřejné JSON soubory a resolve přehrávání; volitelný účet pro obsah, který ho vyžaduje |
-| ukázková data | `:backend-fake` | vymyšlená data pro vývoj, testy a předvádění, bez sítě a bez zdroje |
+| ukázková data | `:backend-fake` | adaptér s ukázkovým katalogem pro vývoj, testy a předvádění; katalog je v kódu, zkušební video se bere z internetu |
 
 Zdroj se používá jen s vlastním účtem a na odpovědnost provozovatele. Když zdroj automatický přístup blokuje, adaptér to ohlásí jako výpadek (`SERVICE_DOWN`) a ochranu neobchází. Konkrétní URL, hlavičky a názvy polí zdroje patří výhradně do modulu `:backend-sosac`.
 
@@ -62,7 +62,7 @@ Televize / Chromecast s Google TV (Kotlin, Compose for TV, Media3)
                  │              │            (jen adaptér)
                  │        historie, Chci vidět, mezipaměť, nastavení
                  │        Android Keystore (volitelný účet ke zdroji)
-                 └────── :backend-fake (vývoj a testy)
+                                └────────── :backend-fake (ukázkový adaptér)
 ```
 
 - `:tv-ui` zná jen `:contract`. Vývoj obrazovek proto běží na falešných datech bez sítě i bez zdroje.
@@ -93,7 +93,7 @@ Chování fokusu, Zpět, velikosti a texty určuje [příručka](design/02-desig
 
 ## 7. Kontrakty, data a chyby
 
-Aplikace nemá HTTP API ani OpenAPI. Její vnitřní hranici tvoří Kotlin kontrakt `TvBackend` (`tv/contract`), který plní `:backend-direct` (skutečný zdroj přes adaptér) a `:backend-fake` (vývoj a testy).
+Aplikace nemá HTTP API ani OpenAPI. Její vnitřní hranici tvoří Kotlin kontrakt `TvBackend` (`tv/contract`), který plní `:backend-direct`. Zdroj pod ním je adaptér: skutečný, nebo ukázkový `:backend-fake`.
 
 | Port v Kotlinu | Co řeší | UC |
 |---|---|---|

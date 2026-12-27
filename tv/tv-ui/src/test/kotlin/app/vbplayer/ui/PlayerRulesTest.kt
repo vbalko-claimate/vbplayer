@@ -1,0 +1,100 @@
+package app.vbplayer.ui
+
+import app.vbplayer.contract.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class PlayerRulesTest {
+    @Test fun `podrzeni sipky zrychluje`() = assertEquals(listOf(10, 10, 30, 30, 60), listOf(0, 3, 4, 11, 12).map { (seekStep(it) / 1000).toInt() })
+
+    @Test fun `posun vpred na konci filmu nevraci zpet`() {
+        assertEquals(20_000, seekTarget(10_000, 1, 10_000, 100_000)); assertEquals(95_000, seekTarget(90_000, 1, 10_000, 100_000))
+        assertEquals(98_000, seekTarget(98_000, 1, 10_000, 100_000)); assertEquals(88_000, seekTarget(98_000, -1, 10_000, 100_000))
+        assertEquals(0, seekTarget(4_000, -1, 10_000, 100_000)); assertEquals("velmi krátké video", 1_000, seekTarget(1_000, 1, 10_000, 3_000))
+    }
+
+    @Test fun `hacek z mrtve klavesy se spoji s pismenem`() {
+        val caron = 0x2C7
+        val join = { a: Int, c: Int -> if (a == caron && c == 't'.code) 'ť'.code else 0 }
+        assertEquals('ť', typedChar(caron, 't'.code, join)); assertEquals('t', typedChar(0, 't'.code, join))
+        assertEquals("bez spojení zůstane písmeno", 'q', typedChar(caron, 'q'.code, join))
+        assertEquals("mezera háček zahodí", ' ', typedChar(caron, ' '.code, join)); assertNull(typedChar(caron, 0, join))
+    }
+
+    @Test fun `log zacina nejnovejsim a vypis chyby drzi pohromade`() =
+        assertEquals(listOf("2026-12-27 b\n  at x", "2026-12-27 a"), logEntries("2026-12-27 a\n2026-12-27 b\n  at x\n"))
+
+    @Test fun `cas a delka`() {
+        assertEquals(listOf("0:00", "4:05", "1:04:05"), listOf(-5L, 245_000L, 3_845_000L).map(::clock))
+        assertEquals(listOf("0 min", "12 min", "1 h", "2 h 13 min"), listOf(0L, 734_000L, 3_600_000L, 7_980_000L).map(::length))
+    }
+
+    @Test fun `navrat na stejnou kartu, jinak na stejny titul`() {
+        fun shelf(id: String, vararg t: String) = Shelf(id, id, ShelfLayout.POSTER, SelectAction.PLAY, if (t.isEmpty()) ShelfContent.Empty else ShelfContent.Ready(t.map { TitleCard(TitleId(it), TitleKind.MOVIE, it) }))
+        val both = listOf(shelf("c", "x"), shelf("m", "a", "x"))
+        assertEquals(Spot("m", "x"), landing(both, Spot("m", "x")))
+        assertEquals("titul z řady zmizel", Spot("m", "x"), landing(listOf(shelf("c"), shelf("m", "a", "x")), Spot("c", "x")))
+        assertEquals("titul nikde není", Spot("m", "a"), landing(both, Spot("m", "z")))
+        assertEquals(Spot("c", "x"), landing(both, null)); assertNull(landing(listOf(shelf("c")), null))
+    }
+
+    private val tracks = named(listOf(TrackChoice("1:x-cs", "cs", ""), TrackChoice("2:x-en", "en", "English"), TrackChoice("3:x-en2", "en", "English")))
+
+    @Test fun `titulky maji ceske a rozlisitelne nazvy`() = assertEquals(listOf("Čeština", "English 1", "English 2"), tracks.map { it.label })
+
+    @Test fun `volba titulku plati i pro dalsi film`() {
+        assertEquals("bez volby platí návrh backendu", "1:x-cs", pickSubtitle(tracks, null, "x-cs")?.id)
+        assertNull(pickSubtitle(tracks, null, null))
+        assertNull("vypnuté zůstanou vypnuté", pickSubtitle(tracks, SubtitleWish.OFF, "x-cs"))
+        assertEquals("3:x-en2", pickSubtitle(tracks, SubtitleWish("en", "English 2"), "x-cs")?.id)
+        assertEquals("jiný název, stejný jazyk", "1:x-cs", pickSubtitle(tracks, SubtitleWish("cs", "CZ"), null)?.id)
+        assertNull("jazyk ve filmu není", pickSubtitle(tracks, SubtitleWish("de", "Němčina"), "x-cs"))
+    }
+
+    @Test fun `nahradni plakat zdroje se nepouzije`() {
+        fun card(id: String, poster: String?, kind: TitleKind = TitleKind.MOVIE) = TitleCard(TitleId(id), kind, id, art = Artwork(poster))
+        assertEquals("dva stejné mohou být film a seriál", "x", StandIns().clean(listOf(card("a", "x"), card("b", "x")))[0].art.poster)
+        val found = StandIns()
+        val list = listOf(card("a", "x"), card("b", "x"), card("c", "x"), card("d", "vlastni"))
+        assertEquals(listOf(null, null, null, "vlastni"), found.clean(list).map { it.art.poster })
+        assertNull("poznaný obrázek platí i v jiné řadě", found.clean(listOf(card("z", "x"))).single().art.poster)
+        val episodes = List(3) { card("e$it", "serial", TitleKind.EPISODE) }
+        assertEquals("díly mají plakát společný", episodes, StandIns().clean(episodes))
+    }
+
+    @Test fun `hlavni tlacitko rekne, co se stane`() {
+        val film = TitleCard(TitleId("m"), TitleKind.MOVIE, "Film")
+        val dil = TitleCard(TitleId("e"), TitleKind.EPISODE, "Seriál", episode = EpisodeRef(TitleId("s"), 2, 4, "Most"), progress = Progress.Partial(1, 2))
+        assertEquals(listOf("Přehrát", "Pokračovat 2. sérii, 4. díl", "Teď nejde přehrát"), listOf(film, dil, null).map(::playLabel))
+        assertEquals(listOf("4. Most", "4. díl"), listOf(dil, dil.copy(episode = dil.episode!!.copy(name = null))).map(::episodeTitle))
+        val opened = DetailMemory(dil)
+        assertEquals("z dílu se otevře seriál", TitleId("s"), opened.id); assertEquals(TitleKind.SERIES, opened.preview.kind)
+    }
+
+    @Test fun `filtr a razeni se kombinuji`() {
+        val m = BrowseMemory(TitleKind.SERIES)
+        m.genres = listOf(app.vbplayer.contract.Genre("g", "Pohádky"))
+        m.sortBy(BrowseSort.TopRated); m.filterBy(BrowseFilter.InGenre("g"), canSort = true)
+        assertEquals(BrowseSort.TopRated, m.query.sort)
+        assertEquals(listOf("Pohádky", "A–Z", "Rok"), Facet.entries.map { facetLabel(it, m) })
+        m.filterBy(BrowseFilter.Letter('S'), canSort = true)
+        assertEquals("pod písmenem je abeceda", BrowseSort.ByTitle, m.query.sort)
+        assertEquals(listOf("Žánr", "Písmeno S", "Rok"), Facet.entries.map { facetLabel(it, m) })
+        val plain = BrowseMemory(TitleKind.SERIES).apply { filterBy(BrowseFilter.Letter('S'), canSort = false) }
+        assertEquals("zdroj bez řazení nesmí dostat jiné než výchozí", BrowseSort.RecentlyAdded, plain.query.sort)
+    }
+
+    @Test fun `zmena filtru zahodi nacteny seznam, stejny filtr ne`() {
+        val m = BrowseMemory(TitleKind.MOVIE).apply { items = listOf(TitleCard(TitleId("m"), TitleKind.MOVIE, "Film")); loaded = query; last = TitleId("m") }
+        m.sortBy(BrowseSort.RecentlyAdded); assertEquals(1, m.items.size)
+        m.sortBy(BrowseSort.ByTitle); assertEquals(0, m.items.size); assertEquals(null, m.last); assertEquals(null, m.loaded)
+    }
+
+    @Test fun `dily se skladaji do radku po ctyrech`() = assertEquals(listOf(0, 1, 1, 2, 8), listOf(0, 1, 4, 5, 30).map(::rowsOf))
+
+    @Test fun `rozvrzeni se vejde do kazdeho okna`() {
+        assertEquals("televize se nemění", 2f, fit(1920f, 1080f))
+        assertEquals("telefon na šířku", 2f, fit(2400f, 1080f)); assertEquals("okno na Chromebooku", 1f, fit(960f, 900f))
+    }
+}

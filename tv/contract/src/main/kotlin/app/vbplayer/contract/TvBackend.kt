@@ -26,6 +26,17 @@ interface TvBackend {
     val library: LibraryPort
     val playback: PlaybackPort
     val preferences: PreferencesPort
+    /** Nastavení adres zdroje; backend, který ho nemá, vrátí null a UI sekci skryje. */
+    val sourceSettings: SourceSettingsPort? get() = null
+}
+
+/** Adresy zdrojového API; výchozí hodnoty dodává backend. */
+data class SourceEndpoints(val metadataUrl: String, val resolverUrl: String)
+
+interface SourceSettingsPort {
+    val endpoints: StateFlow<SourceEndpoints>
+    suspend fun update(value: SourceEndpoints): Outcome<Unit>
+    suspend fun reset(): Outcome<Unit>
 }
 
 /** major = nekompatibilní změna, minor = jen přidané nepovinné věci. */
@@ -204,6 +215,7 @@ interface LibraryPort {
     suspend fun clearHistory(): Outcome<Unit>
 }
 
+/** [finished]: dokoukané filmy a celé seriály, ne jednotlivé díly. */
 data class Library(val inProgress: List<TitleCard>, val watchlist: List<TitleCard>, val finished: List<TitleCard>)
 
 // ───────────────────────────── přehrávání ─────────────────────────────
@@ -271,8 +283,11 @@ sealed interface PlaybackEvent {
 
 interface SessionPort {
     val state: StateFlow<SessionState>
-    /** Volitelné přihlášení ke zdroji. Údaje zůstávají jen v tomto zařízení a nikdy se nelogují. */
+    /** Ověří údaje a při úspěchu je uloží. Údaje zůstávají jen v tomto zařízení a nikdy se nelogují. */
     suspend fun signIn(user: String, password: CharArray): Outcome<Unit>
+    /** Ověří údaje u zdroje bez uložení; vrací AUTH_FAILED, když nesedí. */
+    suspend fun verify(user: String, password: CharArray): Outcome<Unit> =
+        Outcome.Failed(BackendError(ErrorCode.UNSUPPORTED, "verify not supported"))
     /** Smaže uložené údaje. Funguje i bez sítě, historie a Chci vidět zůstanou. */
     suspend fun signOut()
 }

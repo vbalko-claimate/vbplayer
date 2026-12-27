@@ -92,7 +92,7 @@ Fokus je na časové ose a zůstává tam. To je celá oprava posouvání.
 |---|---|---|
 | OK | pozastaví a ukáže ovládání | pozastaví nebo pustí |
 | ← → | posun o 10 s | posun o 10 s, znovu a znovu |
-| ← → podržet | posun zrychluje: 10, 30, 60 s | totéž, video skočí až po puštění |
+| ← → podržet | posun zrychluje: 10, 30, 60 s, nejvýš jeden krok za 120 ms | totéž, video skočí až po puštění |
 | ↑ | jen ukáže informace | nic |
 | ↓ | jen ukáže informace | přejde na tlačítka |
 | Zpět | odejde z přehrávače | zruší rozdělaný posun, pak schová ovládání |

@@ -20,4 +20,5 @@ android {
 
 dependencies {
     implementation(project(":backend-direct"))
+    implementation(libs.serialization.json)
 }
