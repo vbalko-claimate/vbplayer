@@ -8,8 +8,12 @@
     <!-- Řada rozkoukaných na domovské obrazovce televize. -->
     <uses-permission android:name="com.android.providers.tv.permission.WRITE_EPG_DATA" />
 
-    <!-- Hledání hlasem: zjistit, jestli televize umí rozpoznat řeč. -->
-    <queries><intent><action android:name="android.speech.action.RECOGNIZE_SPEECH" /></intent></queries>
+    <queries>
+        <!-- Hledání hlasem: zjistit, jestli televize umí rozpoznat řeč. -->
+        <intent><action android:name="android.speech.action.RECOGNIZE_SPEECH" /></intent>
+        <!-- Google TV řadu rozkoukaných cizí aplikaci neukáže. -->
+        <package android:name="com.google.android.apps.tv.launcherx" />
+    </queries>
 
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />

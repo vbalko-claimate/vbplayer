@@ -102,8 +102,13 @@ internal class WatchNext(private val context: Context) : HomeRow {
         private const val MOST = 10
         private const val SCHEME = "vbplayer"
 
-        /** null = zařízení řadu nemá, třeba telefon. */
-        fun on(context: Context): WatchNext? = WatchNext(context).takeIf { context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) }
+        /** Plocha Google TV. Do řady pustí jen aplikace, které Google schválil. */
+        private const val GOOGLE_TV = "com.google.android.apps.tv.launcherx"
+
+        /** null = zařízení řadu nemá, třeba telefon, nebo ji této aplikaci neukáže. */
+        fun on(context: Context): WatchNext? = WatchNext(context).takeIf { context.packageManager.run { hasSystemFeature(PackageManager.FEATURE_LEANBACK) && !installed(GOOGLE_TV) } }
+
+        private fun PackageManager.installed(name: String) = try { getPackageInfo(name, 0); true } catch (_: PackageManager.NameNotFoundException) { false }
 
         private fun intentFor(context: Context, id: TitleId) = Intent(Intent.ACTION_VIEW, Uri.Builder().scheme(SCHEME).authority("title").appendPath(id.raw).build())
             .setComponent(ComponentName(context, MainActivity::class.java))

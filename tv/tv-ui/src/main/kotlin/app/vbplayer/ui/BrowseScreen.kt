@@ -281,7 +281,11 @@ internal fun BoxScope.About(t: TitleCard, modifier: Modifier) = Strip(modifier) 
 
 @Composable
 internal fun BoxScope.Strip(modifier: Modifier, height: Dp = 96.dp, content: @Composable ColumnScope.() -> Unit) {
-    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(height + 10.dp).background(Brush.verticalGradient(0f to Color.Transparent, .12f to Vb.bg.copy(alpha = .94f), 1f to Vb.bg)))
+    // Průhledný je jen úzký okraj, zbytek je plný: co je pod ním, televize vůbec nekreslí.
+    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(height + 10.dp)) {
+        Box(Modifier.fillMaxWidth().height(14.dp).background(Brush.verticalGradient(listOf(Vb.bg.copy(alpha = 0f), Vb.bg))))
+        Box(Modifier.fillMaxSize().background(Vb.bg))
+    }
     Column(modifier.height(height), content = content)
 }
 

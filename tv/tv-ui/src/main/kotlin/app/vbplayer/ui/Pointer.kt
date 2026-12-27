@@ -83,7 +83,8 @@ private object AlwaysFocusable : InputModeManager {
 internal fun AnyScreen(content: @Composable () -> Unit) {
     val back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     BoxWithConstraints(
-        Modifier.fillMaxSize().background(Vb.bg).windowInsetsPadding(WindowInsets.systemBars).onPreviewKeyEvent { e ->
+        // Pozadí kreslí okno, další vrstva přes celou obrazovku by jen brzdila.
+        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars).onPreviewKeyEvent { e ->
             if (e.type == KeyEventType.KeyDown) Pointer.hand = Hand.KEYS
             if (Pointer.spent && (e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter)) {
                 val again = e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0

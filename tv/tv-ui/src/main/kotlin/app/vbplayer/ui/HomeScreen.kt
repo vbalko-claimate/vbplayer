@@ -1,6 +1,5 @@
 package app.vbplayer.ui
 
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -43,10 +42,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -58,7 +55,6 @@ import app.vbplayer.contract.Shelf
 import app.vbplayer.contract.ShelfContent
 import app.vbplayer.contract.ShelfLayout
 import app.vbplayer.contract.TitleCard
-import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -178,19 +174,6 @@ internal fun pinned(at: Float) = object : KeysOnly() {
 private val ShelfLayout.width: Dp get() = if (this == ShelfLayout.POSTER) 120.dp else 224.dp
 private val ShelfLayout.height: Dp get() = if (this == ShelfLayout.POSTER) 180.dp else 126.dp
 
-/** Obrázek vybraného titulu vpravo nahoře. Doleva a dolů přechází do pozadí, aby text i řady zůstaly čitelné. */
-@Composable
-internal fun Backdrop(url: String?) = Box(Modifier.fillMaxSize()) {
-    Crossfade(url, Modifier.align(Alignment.TopEnd).size(720.dp, 405.dp), tween(200), label = "backdrop") {
-        if (it != null) AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-    }
-    Box(
-        Modifier.align(Alignment.TopEnd).size(720.dp, 405.dp)
-            .background(Brush.horizontalGradient(0f to Vb.bg, .35f to Vb.bg.copy(alpha = .85f), .55f to Vb.bg.copy(alpha = .55f), .9f to Color.Transparent))
-            .background(Brush.verticalGradient(.35f to Color.Transparent, 1f to Vb.bg)),
-    )
-}
-
 @Composable
 private fun Hero(t: TitleCard, hint: Boolean, modifier: Modifier) = Column(modifier) {
     Line(t.title, if (t.title.length > 20) Vb.t28 else Vb.t40)
@@ -215,7 +198,7 @@ internal fun Card(t: TitleCard, wide: Boolean, modifier: Modifier, onFocus: () -
     ) {
         Box(Modifier.size(width, height), Alignment.Center) {
             if (on) Box(Modifier.requiredSize(width + 12.dp, height + 12.dp).border(3.dp, Vb.ink, RoundedCornerShape(13.dp)))
-            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)).background(Vb.surface1)) {
+            Box(Modifier.fillMaxSize()) {
                 val art = if (wide) t.art.still ?: t.art.backdrop ?: t.art.poster else t.art.poster
                 Cover(art, label)
                 val part = fraction(t)

@@ -43,7 +43,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -134,8 +133,8 @@ internal fun DetailScreen(m: DetailMemory, backend: TvBackend, onPlay: (TitleCar
     val d = m.detail
     val card = remember(d) { StandIns.shared.clean(listOf(d?.card ?: m.preview)).single() }
     var zone by remember { mutableStateOf(if (landing == null) Zone.HEAD else Zone.ROWS) }
-    val art by animateFloatAsState(if (zone == Zone.HEAD) 1f else .25f, tween(200), label = "art")
-    Box(Modifier.graphicsLayer { alpha = art }) { Backdrop(card.art.backdrop ?: card.art.still) }
+    val art = animateFloatAsState(if (zone == Zone.HEAD) 1f else .25f, tween(200), label = "art")
+    Backdrop(card.art.backdrop ?: card.art.still) { art.value }
     error?.let { BackButton(onBack); ErrorState(it) { scope.launch { load() } }; return }
 
     val pinLeft = with(LocalDensity.current) { remember { pinned(Vb.left.toPx()) } }

@@ -84,7 +84,8 @@ Klávesnice vlevo, výsledky vpravo, jako v prototypu.
 - Hotovo: **obraz při posunu**. Při podržení šipky nebo tažení po ose ukazuje přehrávač místo, kam divák míří. Samostatné náhledy by potřebovaly druhý dekodér, který malá televize nemá. Jednotlivé stisky dál skočí jednou, na konci.
 - Hotovo: **Nastavení pro diváka**: kvalita, jazyk zvuku, titulky, další díl, barva, řada na ploše televize a mazání dat. Adresy zdroje a aktualizací jsou pod Pokročilé.
 - Hotovo: řada **Doporučeno pro vás** na konci Domů: nejlépe hodnocené z žánru, který má divák v historii a Chci vidět nejčastěji (aspoň dva tituly). Počítá se jen v televizi.
-- Hotovo: **rozkoukané na domovské obrazovce televize** a ohlášení přehrávání systému (`MediaSession`). Jestli řadu ukáže, rozhoduje televize.
+- Hotovo: **rozkoukané na domovské obrazovce televize** a ohlášení přehrávání systému (`MediaSession`). Google TV ji ukáže jen aplikacím, které Google schválil, na Chromecastu proto není a přepínač v Nastavení se tam neukazuje.
+- Hotovo: **plynulost na Chromecastu HD**: přechody přes obrázek pozadí se připraví jednou předem, celá obrazovka má jen jednu vrstvu pozadí. Průhledné plochy přes velkou část obrazovky v každém snímku tam grafika nestíhá.
 - Přihlášení: `VbAccount` v `:backend-sosac` ověří údaje přímo u Streamuj.tv (`POST /login`), teprve pak je šifrovaně uloží; tlačítko „Ověřit údaje“ je ověří bez uložení. Adresy API metadat a přehrávání jsou v sekci Nastavení předvyplněné a jdou změnit nebo vrátit na výchozí.
 - Hotovo: vyhledávání podle žánru (i A–Z a roku) v sekci Filmy a Seriály; žánry se berou ze zdroje a jsou česky.
 - Hotovo: samostatná sekce **Chci vidět** v levé liště pro tituly označené k pozdějšímu zhlédnutí.

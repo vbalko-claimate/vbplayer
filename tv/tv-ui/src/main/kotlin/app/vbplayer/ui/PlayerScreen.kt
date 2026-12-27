@@ -51,7 +51,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -288,7 +287,7 @@ private fun isNavigation(k: Key) = k == Key.DirectionUp || k == Key.DirectionDow
 private fun NextOffer(next: TitleCard, head: String, buttons: List<PlayerButton>, focused: Int, modifier: Modifier) =
     Column(modifier.padding(end = Vb.edge, bottom = Vb.top).width(340.dp).background(Vb.surface1.copy(alpha = .96f), RoundedCornerShape(14.dp)).padding(18.dp)) {
         Line(head, Vb.t20)
-        Box(Modifier.padding(top = 10.dp).fillMaxWidth().height(171.dp).clip(RoundedCornerShape(8.dp))) { Cover(next.art.still ?: next.art.backdrop, next.title) }
+        Box(Modifier.padding(top = 10.dp).fillMaxWidth().height(171.dp)) { Cover(next.art.still ?: next.art.backdrop, next.title) }
         Line(listOfNotNull(episodeName(next), next.episode?.name).joinToString("  ·  "), Vb.t16.copy(color = Vb.ink), Modifier.padding(top = 10.dp, bottom = 12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { buttons.forEachIndexed { i, b -> PlayerAction(b.label, i == focused, b.run) } }
     }

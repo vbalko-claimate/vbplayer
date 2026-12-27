@@ -19,8 +19,8 @@ android {
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
         // Výchozí odpovídá poslednímu vydání; release skript/workflow předává verzi z Gitu (v0.2.5 → 1000002005).
-        versionCode = versionCodeOverride ?: 1_000_003_000
-        versionName = versionNameOverride ?: "0.3.0"
+        versionCode = versionCodeOverride ?: 1_000_003_001
+        versionName = versionNameOverride ?: "0.3.1"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

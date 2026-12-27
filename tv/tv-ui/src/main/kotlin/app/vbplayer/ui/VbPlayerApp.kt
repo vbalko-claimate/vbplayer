@@ -2,7 +2,6 @@ package app.vbplayer.ui
 
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -107,7 +106,7 @@ private fun Screens(backend: TvBackend, online: () -> Boolean, homeRow: HomeRow?
     var railOpen by remember { mutableStateOf(false) }
     BackHandler(enabled = playing == null && (details.isNotEmpty() || !railOpen)) { if (details.isNotEmpty()) details.removeAt(details.lastIndex) else rail.requestFocus() }
 
-    Box(Modifier.fillMaxSize().background(Vb.bg)) {
+    Box(Modifier.fillMaxSize()) {
         val now = playing
         val detail = details.lastOrNull()
         if (now != null) key(now.first.id) { PlayerScreen(backend.playback, now.first, now.second, online, player, prefs.autoplayNext, onNext = { card, auto ->
