@@ -108,7 +108,7 @@ Schopnost rozhoduje o předvolbě v nastavení a o filtrech. Tlačítka v přehr
 
 - `open` zjistí stream, vybere zvuk, kvalitu a titulky podle nastavení a připraví adresu.
 - `report` se nečeká. Backend hlášení slučuje a po výpadku sítě doručí poslední stav, takže se pozice neztratí.
-- Když adresa vyprší, rozhraní jednou samo zavolá `refresh` a pokračuje ze stejného místa. Teprve druhé selhání ukáže divákovi.
+- Když adresa vyprší, rozhraní jednou samo zavolá `refresh` a pokračuje ze stejného místa. Teprve druhé selhání do minuty ukáže divákovi. V prototypu to předvádějí situace „Adresa videa vyprší“ a „Video se zasekne nadobro“.
 
 ## Rychlost
 
@@ -129,7 +129,7 @@ Hodnoty jsou návrh. Skutečné časy jsem neměřil.
 
 ## Kontraktní testy
 
-36 testů v `contract/contract-tests.mjs` dnes hlídá falešný backend. Porovnávají také názvy portů, metod, datových polí, řazení a kódů chyb s Kotlin souborem, aby se nerozešly. V projektu se z nich stane abstraktní třída `BackendContractTest`, kterou zdědí `:backend-http` i `:backend-fake`.
+36 testů v `contract/contract-tests.mjs` dnes hlídá falešný backend a v `api/` stejná pravidla i přes HTTP. Porovnávají také názvy portů, metod, datových polí, řazení a kódů chyb s Kotlin souborem, aby se nerozešly. V projektu se z nich stane abstraktní třída `BackendContractTest`, kterou zdědí `:backend-http` i `:backend-fake`.
 
 Kotlin soubor leží v `tv/contract` a překládá se s každým sestavením aplikace, varování se počítají jako chyby. Ve složce `contract/` tady je na něj jen odkaz, aby testy i tato stránka četly tentýž soubor.
 

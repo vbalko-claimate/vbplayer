@@ -34,6 +34,11 @@ globalThis.uiCheck = async (part = 'vse', steps = 1200, seed = 7) => {
   // výpadky
   await scen('offline'); ok('offline: stavová obrazovka s akcí', w().group === 'state' && /není připojená/.test(txt())); protoBackend._demo.setScenario('normal'); await p('ok'); await wait(1200); ok('Zkusit znovu obnoví Domů', w().group.startsWith('shelf'));
   await scen('partial'); await p('down down'); ok('výpadek řady: tlačítko v řadě', w().key === 'retry'); await p('ok'); await wait(900); ok('řada se opravila', w().group === 'shelf:new-episodes' && w().key !== 'retry');
+  { const pb = protoBackend.playback, real = pb.refresh; let n = 0; pb.refresh = (id) => { n++; return real(id); };
+    await scen('linkexpired'); await p('ok'); await wait(1000); const sec = () => { const [m, s] = tv.querySelector('.line .now').textContent.split(':').slice(-2).map(Number); return m * 60 + s; }, from = sec(); await wait(4500);
+    ok('vypršelá adresa: obnoví se sama a hraje dál', n === 1 && w().group === 'line' && !tv.querySelector('.state') && sec() >= from && sec() < from + 15, { n, from, now: sec() }); await p('back back');
+    n = 0; await scen('linkdead'); await p('ok'); await wait(7500); ok('druhé selhání už divák uvidí', n === 1 && w().group === 'state' && !!tv.querySelector('.state'), { n, ...w() });
+    protoBackend._demo.setScenario('normal'); await p('ok'); await wait(1200); ok('Zkusit znovu pokračuje ze stejného místa', w().group === 'line' && sec() >= from, { from, now: sec() }); await p('back back'); pb.refresh = real; }
   await scen('nostream'); await p('ok'); await wait(1000); ok('video nejde přehrát', w().group === 'state' && /nejde přehrát/.test(txt())); await p('back'); ok('Zpět z chyby', w().depth === 0);
   // hodnocení, katalog a varianty
   await scen('normal'); ok('jedno hodnocení z 10', /\d,\d\s*z 10/.test(txt()) && !/ČSFD|IMDb/.test(txt())); await p('back down ok'); await wait(800);

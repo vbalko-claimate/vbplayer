@@ -143,14 +143,14 @@
 <ul><li>Kvalita se počítá z rozměrů: <code>HD</code> od šířky 1280 nebo výšky 720, <code>FHD</code> od 1920 nebo 1080, <code>UHD</code> od 3840 nebo 2160. Platí vyšší výsledek, protože širokoúhlý film má nižší výšku.</li><li>Nejdřív rozhoduje jazyk podle nastavení, potom nejlepší kvalita do limitu. Když jsou všechny nad limitem, vybere se nejnižší.</li><li>Titulky vedou na server jako UTF-8 SRT nebo VTT a mají vždy popisek.</li></ul>
 <h2 id="kontrakt-prubeh-prehravani">Průběh přehrávání</h2>
 <figure><ol class="seq"><li class="r"><span>Rozhraní</span><code>open(id, RESUME)</code></li><li class="l"><span>Backend</span><code>PlaybackSession: zdroj, varianty, titulky, pozice, další díl</code></li><li class="r"><span>Rozhraní</span><code>report(Started)</code></li><li class="r"><span>Rozhraní</span><code>report(Position) každých 30 s a při pozastavení</code></li><li class="r"><span>Rozhraní</span><code>selectVariant(…) při změně zvuku nebo kvality</code></li><li class="l"><span>Backend</span><code>stejná session a pozice, nová adresa nebo jen jiná stopa</code></li><li class="r"><span>Rozhraní</span><code>report(Stopped) nebo report(Completed)</code></li><li class="l"><span>Backend</span><code>home() a library() pošlou nový stav sami</code></li></ol></figure>
-<ul><li><code>open</code> zjistí stream, vybere zvuk, kvalitu a titulky podle nastavení a připraví adresu.</li><li><code>report</code> se nečeká. Backend hlášení slučuje a po výpadku sítě doručí poslední stav, takže se pozice neztratí.</li><li>Když adresa vyprší, rozhraní jednou samo zavolá <code>refresh</code> a pokračuje ze stejného místa. Teprve druhé selhání ukáže divákovi.</li></ul>
+<ul><li><code>open</code> zjistí stream, vybere zvuk, kvalitu a titulky podle nastavení a připraví adresu.</li><li><code>report</code> se nečeká. Backend hlášení slučuje a po výpadku sítě doručí poslední stav, takže se pozice neztratí.</li><li>Když adresa vyprší, rozhraní jednou samo zavolá <code>refresh</code> a pokračuje ze stejného místa. Teprve druhé selhání do minuty ukáže divákovi. V prototypu to předvádějí situace „Adresa videa vyprší“ a „Video se zasekne nadobro“.</li></ul>
 <h2 id="kontrakt-rychlost">Rychlost</h2>
 <div class="scroll"><table class="stack"><thead><tr><th>Volání</th><th>Cíl</th><th>Co když ne</th></tr></thead><tbody><tr><td data-l="Volání">první emise <code>home()</code></td><td data-l="Cíl">100 ms</td><td data-l="Co když ne">obrysy karet</td></tr><tr><td data-l="Volání"><code>browse</code>, <code>search</code>, <code>detail</code></td><td data-l="Cíl">1 s</td><td data-l="Co když ne">obrysy, po 15 s <code>TIMEOUT</code></td></tr><tr><td data-l="Volání"><code>open</code></td><td data-l="Cíl">2 s</td><td data-l="Co když ne">točící se kolečko, Zpět funguje, po 20 s <code>TIMEOUT</code></td></tr><tr><td data-l="Volání"><code>report</code></td><td data-l="Cíl">vrací se hned</td><td data-l="Co když ne">nikdy neblokuje obraz</td></tr></tbody></table></div>
 <p>Hodnoty jsou návrh. Skutečné časy jsem neměřil.</p>
 <h2 id="kontrakt-verze">Verze</h2>
 <ul><li>Přidané nepovinné pole nebo <code>Capability</code> zvyšuje minor.</li><li>Odebrání, přejmenování, nová povinná metoda nebo změna významu zvyšuje major.</li><li>Nový kód chyby je také major, protože rozhraní má větve pro všechny.</li></ul>
 <h2 id="kontrakt-kontraktni-testy">Kontraktní testy</h2>
-<p>36 testů v <code>contract/contract-tests.mjs</code> dnes hlídá falešný backend. Porovnávají také názvy portů, metod, datových polí, řazení a kódů chyb s Kotlin souborem, aby se nerozešly. V projektu se z nich stane abstraktní třída <code>BackendContractTest</code>, kterou zdědí <code>:backend-http</code> i <code>:backend-fake</code>.</p>
+<p>36 testů v <code>contract/contract-tests.mjs</code> dnes hlídá falešný backend a v <code>api/</code> stejná pravidla i přes HTTP. Porovnávají také názvy portů, metod, datových polí, řazení a kódů chyb s Kotlin souborem, aby se nerozešly. V projektu se z nich stane abstraktní třída <code>BackendContractTest</code>, kterou zdědí <code>:backend-http</code> i <code>:backend-fake</code>.</p>
 <p>Kotlin soubor leží v <code>tv/contract</code> a překládá se s každým sestavením aplikace, varování se počítají jako chyby. Ve složce <code>contract/</code> tady je na něj jen odkaz, aby testy i tato stránka četly tentýž soubor.</p>
 <h2 id="kontrakt-cely-kontrakt">Celý kontrakt</h2>
 <figure><div class="cb"><button type="button" id="copy">Kopírovat TvBackend.kt</button><pre tabindex="0"><code id="kt"><em>/**
@@ -174,6 +174,7 @@ import kotlinx.coroutines.flow.StateFlow
 <em>// ───────────────────────────── vstupní bod ─────────────────────────────</em>
 
 interface TvBackend {
+    <em>/** Platí ve stavu Paired. Dřív server neznáme a schopnosti jsou prázdné, proto je UI čte až po spárování. */</em>
     val contract: ContractInfo
     val session: SessionPort
     val catalog: CatalogPort
@@ -421,7 +422,10 @@ interface SessionPort {
     val state: StateFlow&lt;SessionState&gt;
     <em>/** Servery v domácí síti (mDNS). Emituje vždy celý seznam, prázdný = zatím nic. Zrušení sběru hledání ukončí. */</em>
     fun findServers(): Flow&lt;List&lt;ServerInfo&gt;&gt;
-    <em>/** Ověří adresu přes GET /health a uloží ji. Pro nalezený server i ruční adresu. Neúspěch stav nemění. */</em>
+    <em>/**
+     * Ověří adresu přes GET /health a uloží ji. Pro nalezený server i ruční adresu. Neúspěch stav nemění.
+     * Veřejný health název neprozradí: u ruční adresy je v name adresa a skutečný název přijde se spárováním.
+     */</em>
     suspend fun connect(address: String): Outcome&lt;ServerInfo&gt;
     <em>/** Jen ve stavu Unpaired. Zrušení sběru párování ukončí a kód přestane platit. */</em>
     fun pairWithPhone(): Flow&lt;PairingState&gt;

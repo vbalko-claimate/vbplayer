@@ -1,0 +1,11 @@
+{
+  "maxQuality": "FHD",
+  "audioOrder": [
+    "cs",
+    "sk",
+    "en"
+  ],
+  "subtitlesWhenForeign": true,
+  "autoplayNext": true,
+  "serverLocation": null
+}

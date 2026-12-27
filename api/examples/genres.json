@@ -1,0 +1,72 @@
+{
+  "items": [
+    {
+      "id": "action",
+      "label": "Akční"
+    },
+    {
+      "id": "comedy",
+      "label": "Komedie"
+    },
+    {
+      "id": "drama",
+      "label": "Drama"
+    },
+    {
+      "id": "thriller",
+      "label": "Thriller"
+    },
+    {
+      "id": "crime",
+      "label": "Krimi"
+    },
+    {
+      "id": "horror",
+      "label": "Horor"
+    },
+    {
+      "id": "sci-fi",
+      "label": "Sci-fi"
+    },
+    {
+      "id": "fantasy",
+      "label": "Fantasy"
+    },
+    {
+      "id": "adventure",
+      "label": "Dobrodružný"
+    },
+    {
+      "id": "animation",
+      "label": "Animovaný"
+    },
+    {
+      "id": "family",
+      "label": "Rodinný"
+    },
+    {
+      "id": "romance",
+      "label": "Romantický"
+    },
+    {
+      "id": "documentary",
+      "label": "Dokument"
+    },
+    {
+      "id": "war",
+      "label": "Válečný"
+    },
+    {
+      "id": "history",
+      "label": "Historický"
+    },
+    {
+      "id": "mystery",
+      "label": "Mysteriózní"
+    },
+    {
+      "id": "fairytales",
+      "label": "Pohádky"
+    }
+  ]
+}

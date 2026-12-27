@@ -1,0 +1,25 @@
+{
+  "items": [
+    {
+      "id": "s6",
+      "kind": "SERIES",
+      "title": "Maják",
+      "year": 2024,
+      "seasonCount": 1,
+      "synopsis": "Světlo majáku je vidět na třicet mil. To, co přivolává, je blíž.",
+      "genres": [
+        "Drama",
+        "Mysteriózní"
+      ],
+      "rating": 7.3,
+      "progress": {
+        "type": "None"
+      },
+      "watchlisted": false,
+      "art": {
+        "poster": "/api/v1/images/priklad-027",
+        "backdrop": "/api/v1/images/priklad-028"
+      }
+    }
+  ]
+}

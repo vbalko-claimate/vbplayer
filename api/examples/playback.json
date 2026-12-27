@@ -1,0 +1,119 @@
+{
+  "id": "p1",
+  "title": {
+    "id": "s1e2-4",
+    "kind": "EPISODE",
+    "title": "Hlídka 17",
+    "year": 2024,
+    "seasonCount": 3,
+    "synopsis": "Všechno začíná telefonátem, který nikdo neměl zvednout.",
+    "genres": [
+      "Krimi",
+      "Drama"
+    ],
+    "rating": 8.3,
+    "progress": {
+      "type": "Partial",
+      "positionMs": 1092000,
+      "durationMs": 3120000
+    },
+    "watchlisted": false,
+    "durationMs": 3120000,
+    "episode": {
+      "seriesId": "s1",
+      "season": 2,
+      "number": 4,
+      "name": "Svědek"
+    },
+    "art": {
+      "still": "/api/v1/images/priklad-042",
+      "backdrop": "/api/v1/images/priklad-042"
+    }
+  },
+  "source": {
+    "url": "/api/v1/media/priklad-064",
+    "mimeType": "video/mp4",
+    "headers": {},
+    "audioLanguage": null
+  },
+  "startPositionMs": 1092000,
+  "variants": [
+    {
+      "id": "cs-uhd~cs",
+      "audio": "cs",
+      "quality": "UHD",
+      "qualityLabel": null
+    },
+    {
+      "id": "cs-fhd~cs",
+      "audio": "cs",
+      "quality": "FHD",
+      "qualityLabel": null
+    },
+    {
+      "id": "cs-hd~cs",
+      "audio": "cs",
+      "quality": "HD",
+      "qualityLabel": null
+    },
+    {
+      "id": "en-fhd~en",
+      "audio": "en",
+      "quality": "FHD",
+      "qualityLabel": null
+    },
+    {
+      "id": "en-hd~en",
+      "audio": "en",
+      "quality": "HD",
+      "qualityLabel": null
+    }
+  ],
+  "selectedVariantId": "cs-fhd~cs",
+  "subtitles": [
+    {
+      "id": "sub-cs",
+      "language": "cs",
+      "label": "Čeština",
+      "url": "/api/v1/subtitles/priklad-065",
+      "mimeType": "application/x-subrip"
+    },
+    {
+      "id": "sub-en",
+      "language": "en",
+      "label": "Angličtina (pro neslyšící)",
+      "url": "/api/v1/subtitles/priklad-066",
+      "mimeType": "text/vtt"
+    }
+  ],
+  "selectedSubtitleId": null,
+  "creditsStartMs": 3030000,
+  "next": {
+    "id": "s1e2-5",
+    "kind": "EPISODE",
+    "title": "Hlídka 17",
+    "year": 2024,
+    "seasonCount": 3,
+    "synopsis": "Stopa vede tam, kde už jednou hledali.",
+    "genres": [
+      "Krimi",
+      "Drama"
+    ],
+    "rating": 8.3,
+    "progress": {
+      "type": "None"
+    },
+    "watchlisted": false,
+    "durationMs": 3180000,
+    "episode": {
+      "seriesId": "s1",
+      "season": 2,
+      "number": 5,
+      "name": "Poslední zpráva"
+    },
+    "art": {
+      "still": "/api/v1/images/priklad-043",
+      "backdrop": "/api/v1/images/priklad-043"
+    }
+  }
+}

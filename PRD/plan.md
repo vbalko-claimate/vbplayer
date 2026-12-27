@@ -9,8 +9,8 @@ Pořadí má jeden důvod: **co nejdřív přehrát video na skutečné televizi
 | Podklad PRD | Stav |
 |---|---|
 | DC-01 Návrh UI | hotové obrazovky, příručka a prototyp; chybí obrazovky z etapy 1 a ověření na 720p a 4K |
-| DC-02 Kontrakt | kontrakt UI je hotový včetně [schválených úprav](design/04-zmeny-ui-kontraktu.md), falešného backendu a testů; Kotlin se překládá v `tv/contract`; zbývá napsat OpenAPI |
-| DC-03 Shoda UI a API | tabulka v zadání; automatická kontrola chybí |
+| DC-02 Kontrakt | kontrakt UI je hotový včetně [schválených úprav](design/04-zmeny-ui-kontraktu.md), falešného backendu a testů; Kotlin se překládá v `tv/contract`; [OpenAPI](../api/README.md) je ověřené přes HTTP |
+| DC-03 Shoda UI a API | tabulka v zadání; CI hlídá, že každé volání má metodu kontraktu a využití v prototypu |
 | DC-04 Adaptér | [kontrakt 1.3](prd/kontrakt%20metatada.md) je hotový; kód chybí |
 
 ## Struktura projektu
@@ -18,7 +18,7 @@ Pořadí má jeden důvod: **co nejdřív přehrát video na skutečné televizi
 ```
 vbplayer/
   PRD/       zadání, plán, návrh
-  api/       openapi.yaml a příklady
+  api/       openapi.yaml, příklady a falešný server
   tv/        contract, tv-ui, backend-http, backend-fake, app
   server/    src/ podle kontraktu adaptéru, kap. 8.2
 ```
@@ -31,7 +31,8 @@ Repozitář, sestavení aplikace i serveru, CI.
 **Hotovo, když** se `:contract` přeloží, prázdná aplikace se spustí v emulátoru a CI projde.
 
 ### 1. Kontrakt
-Úpravy kontraktu, prototypu a příručky podle zadání, kap. 7, jsou hotové. Zbývá `openapi.yaml` s příklady a falešný server vycházející z `mock-backend.js`.
+Úpravy kontraktu, prototypu a příručky podle zadání, kap. 7, jsou hotové. K tomu `openapi.yaml` s příklady a falešný server vycházející z `mock-backend.js`.
+**Hotovo 27. 12. 2026:** všech 36 pravidel kontraktu platí i přes HTTP, každá odpověď se přitom kontroluje proti `openapi.yaml`. Co se při tom upřesnilo, je v [api/README.md](../api/README.md).
 **Hotovo, když** OpenAPI projde validací, všechna pravidla kontraktu platí přes HTTP a CI ověří, že každé volání má využití v UI.
 
 ### 2. První přehrání na televizi

@@ -1,0 +1,50 @@
+{
+  "items": [
+    {
+      "id": "m1",
+      "kind": "MOVIE",
+      "title": "Poslední přívoz",
+      "year": 2026,
+      "durationMs": 7080000,
+      "synopsis": "Převozník Matěj dostane výpověď ve stejný den, kdy na druhém břehu zmizí jeho dcera. Řeka má ale vlastní paměť.",
+      "genres": [
+        "Drama",
+        "Mysteriózní"
+      ],
+      "rating": 7.9,
+      "progress": {
+        "type": "Partial",
+        "positionMs": 2973600,
+        "durationMs": 7080000
+      },
+      "watchlisted": false,
+      "art": {
+        "poster": "/api/v1/images/priklad-003",
+        "backdrop": "/api/v1/images/priklad-004"
+      }
+    },
+    {
+      "id": "m2",
+      "kind": "MOVIE",
+      "title": "Noc nad Hvozdem",
+      "year": 2025,
+      "durationMs": 6240000,
+      "synopsis": "Hlídka lesní správy najde uprostřed noci opuštěný stan, ve kterém zvoní telefon.",
+      "genres": [
+        "Thriller",
+        "Horor"
+      ],
+      "rating": 7.1,
+      "progress": {
+        "type": "None"
+      },
+      "watchlisted": false,
+      "art": {
+        "poster": "/api/v1/images/priklad-005",
+        "backdrop": "/api/v1/images/priklad-006"
+      }
+    }
+  ],
+  "nextCursor": "12",
+  "total": 18
+}

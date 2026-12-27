@@ -349,7 +349,7 @@
     function play(t, startAt, auto) {
       autoRuns = auto ? autoRuns + 1 : 0;
       const el = mk('ctl'); el.innerHTML = `<div class="video" style='background-image:${ART.wide(t.art)}'></div><div class="spin"></div><div class="subs"></div><div class="big">${ico('play')}</div><div class="hud"><div class="top"><p class="t28 one">${esc(t.title)}</p><p class="t16">${t.episode ? esc(`${epName(t)} · ${t.episode.name}`) : ''}</p></div><div class="bot" hidden></div></div><div class="nx"></div>`;
-      let ps = null, pos = 0, total = t.durationMs, playing = false, target = null, commitT, hideT, tick, lastRep = 0, stamp = 0, nxShown = false, nxOff = false, reps = 0, stop = false;
+      let ps = null, pos = 0, total = t.durationMs, playing = false, target = null, commitT, hideT, tick, lastRep = 0, stamp = 0, nxShown = false, nxOff = false, reps = 0, stop = false, renewing = false, renewedAt = -Infinity;
       const video = $('.video', el), bot = $('.bot', el), nx = $('.nx', el), subs = $('.subs', el), LINES = ['Tohle světlo tu včera nebylo.', '', 'Počkej na mě u brány.', 'Kdo další o tom ví?', ''];
       const rep = (type) => ps && backend.playback.report(ps.id, { type, positionMs: Math.round(pos), durationMs: total });
       const ctl = (v) => { el.classList.toggle('ctl', v); clearTimeout(hideT); if (v && playing) hideT = setTimeout(() => { if (!overlays.length && !nxShown && target == null) ctl(false); }, 4500); if (!v && cur && el.contains(cur)) { cur.classList.remove('on'); cur = $('.line', el); } };
@@ -383,13 +383,22 @@
       function offer() { const n = ps.next, ask = autoRuns >= 3, count = backend.preferences.playback.value.autoplayNext && !ask; nxShown = true; let c = 10; if (overlays.length) closeOver(); el.classList.remove('ctl');
         nx.innerHTML = `<div class="next"><p class="t20">${ask ? 'Ještě se díváte?' : 'Následuje'}</p><div class="pic" style='background-image:${ART.wide(n.art)}'></div><p class="t16 one" style="color:var(--ink)">${epName(n)} · ${esc(n.episode.name)}</p><div class="btns" data-g="next" data-axis="x">${pill('now', count ? 'Pustit (10)' : 'Pustit', 'play')}${pill('stay', 'Titulky')}</div></div>`; const b = $('[data-k=now]', nx); b._act = () => { swap(n); return true; }; $('[data-k=stay]', nx)._act = () => { nxOff = true; closeNext(); return true; }; focus(b);
         const iv = setInterval(() => { if (!nxShown || stop) return clearInterval(iv); if (!count) return clearInterval(iv); if (--c <= 0) { clearInterval(iv); return swap(n, true); } b.lastChild.textContent = `Pustit (${c})`; }, 1000); }
+      /** Chyba přes celý přehrávač, „Zkusit znovu“ ho otevře od `again`. */
+      function broken(code, again) { clearInterval(tick); clearTimeout(hideT); clearTimeout(commitT); while (overlays.length) closeOver(); playing = nxShown = false; el.classList.remove('ctl', 'scrub'); video.classList.remove('run'); video.style.opacity = .25; subs.textContent = ''; nx.innerHTML = stateBox(code, 'Zkusit znovu'); $('.f', nx)._act = () => { stack.pop(); s.gone(); el.remove(); play(t, again); return true; }; ps = null; s.key = () => false; s.back = null; cur = null; return s === top() && enter($('[data-g]', nx)); }
+      /** Přehrávač ohlásil, že adresa nejde číst. Jednou si řekneme o novou sami, druhé selhání do minuty ukážeme. */
+      async function renew() {
+        renewing = true; rep('Position'); if (performance.now() - renewedAt < 60000) return broken('SERVICE_DOWN', 'RESUME');
+        $('.spin', el).hidden = false; const o = await backend.playback.refresh(ps.id); if (stop) return; $('.spin', el).hidden = true;
+        if (!o.ok) return broken(o.error.code, 'RESUME');
+        ps = { ...o.value, selectedSubtitleId: ps.selectedSubtitleId }; renewedAt = stamp = performance.now(); renewing = false;
+      }
       push(s);
       (async () => {
         const o = await backend.playback.open(t.id, startAt); if (stop) { return; } $('.spin', el).hidden = true;
-        if (!o.ok) { el.classList.remove('ctl'); video.style.opacity = .25; nx.innerHTML = stateBox(o.error.code, 'Zkusit znovu'); $('.f', nx)._act = () => { stack.pop(); s.gone(); el.remove(); play(t, startAt); return true; }; ps = null; s.key = () => false; s.back = null; return s === top() && enter($('[data-g]', nx)); }
+        if (!o.ok) return broken(o.error.code, startAt);
         ps = o.value; pos = ps.startPositionMs; total = ps.title.durationMs; buttons(); rep('Started'); setPlay(true); focusLine(); explain(RULES.line);
         stamp = performance.now(); lastRep = stamp;
-        tick = setInterval(() => { const n = performance.now(); if (playing && target == null) { pos = Math.min(total, pos + n - stamp); if (n - lastRep > 30000) { rep('Position'); lastRep = n; } } stamp = n; if (vis() || ps.selectedSubtitleId) draw(); if (ps.next && !nxShown && !nxOff && target == null && pos >= (ps.creditsStartMs ?? total - 30000)) offer(); if (pos >= total && playing) { playing = false; rep('Completed'); if (!nxShown) { clearInterval(tick); if (s === top() && !overlays.length) pop(); } } }, 250);
+        tick = setInterval(() => { if (renewing) return; if (hooks.videoFails?.(ps.source.url)) return renew(); const n = performance.now(); if (playing && target == null) { pos = Math.min(total, pos + n - stamp); if (n - lastRep > 30000) { rep('Position'); lastRep = n; } } stamp = n; if (vis() || ps.selectedSubtitleId) draw(); if (ps.next && !nxShown && !nxOff && target == null && pos >= (ps.creditsStartMs ?? total - 30000)) offer(); if (pos >= total && playing) { playing = false; rep('Completed'); if (!nxShown) { clearInterval(tick); if (s === top() && !overlays.length) pop(); } } }, 250);
       })();
     }
 

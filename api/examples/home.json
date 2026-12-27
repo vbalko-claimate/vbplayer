@@ -1,0 +1,53 @@
+{
+  "shelves": [
+    {
+      "id": "continue",
+      "title": "Pokračovat ve sledování",
+      "layout": "WIDE",
+      "onSelect": "PLAY",
+      "personal": true
+    },
+    {
+      "id": "for-you",
+      "title": "Pro vás",
+      "layout": "POSTER",
+      "onSelect": "OPEN_DETAIL",
+      "personal": false
+    },
+    {
+      "id": "new-episodes",
+      "title": "Nové epizody",
+      "layout": "WIDE",
+      "onSelect": "PLAY",
+      "personal": false
+    },
+    {
+      "id": "watchlist",
+      "title": "Chci vidět",
+      "layout": "POSTER",
+      "onSelect": "OPEN_DETAIL",
+      "personal": true
+    },
+    {
+      "id": "new-movies",
+      "title": "Nově přidané filmy",
+      "layout": "POSTER",
+      "onSelect": "OPEN_DETAIL",
+      "personal": false
+    },
+    {
+      "id": "new-series",
+      "title": "Nově přidané seriály",
+      "layout": "POSTER",
+      "onSelect": "OPEN_DETAIL",
+      "personal": false
+    },
+    {
+      "id": "top",
+      "title": "Nejlépe hodnocené",
+      "layout": "POSTER",
+      "onSelect": "OPEN_DETAIL",
+      "personal": false
+    }
+  ]
+}

@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 // ───────────────────────────── vstupní bod ─────────────────────────────
 
 interface TvBackend {
+    /** Platí ve stavu Paired. Dřív server neznáme a schopnosti jsou prázdné, proto je UI čte až po spárování. */
     val contract: ContractInfo
     val session: SessionPort
     val catalog: CatalogPort
@@ -266,7 +267,10 @@ interface SessionPort {
     val state: StateFlow<SessionState>
     /** Servery v domácí síti (mDNS). Emituje vždy celý seznam, prázdný = zatím nic. Zrušení sběru hledání ukončí. */
     fun findServers(): Flow<List<ServerInfo>>
-    /** Ověří adresu přes GET /health a uloží ji. Pro nalezený server i ruční adresu. Neúspěch stav nemění. */
+    /**
+     * Ověří adresu přes GET /health a uloží ji. Pro nalezený server i ruční adresu. Neúspěch stav nemění.
+     * Veřejný health název neprozradí: u ruční adresy je v name adresa a skutečný název přijde se spárováním.
+     */
     suspend fun connect(address: String): Outcome<ServerInfo>
     /** Jen ve stavu Unpaired. Zrušení sběru párování ukončí a kód přestane platit. */
     fun pairWithPhone(): Flow<PairingState>

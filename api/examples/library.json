@@ -1,0 +1,80 @@
+{
+  "inProgress": [
+    {
+      "id": "s1e2-4",
+      "kind": "EPISODE",
+      "title": "Hlídka 17",
+      "year": 2024,
+      "seasonCount": 3,
+      "synopsis": "Všechno začíná telefonátem, který nikdo neměl zvednout.",
+      "genres": [
+        "Krimi",
+        "Drama"
+      ],
+      "rating": 8.3,
+      "progress": {
+        "type": "Partial",
+        "positionMs": 1092000,
+        "durationMs": 3120000
+      },
+      "watchlisted": false,
+      "durationMs": 3120000,
+      "episode": {
+        "seriesId": "s1",
+        "season": 2,
+        "number": 4,
+        "name": "Svědek"
+      },
+      "art": {
+        "still": "/api/v1/images/priklad-042",
+        "backdrop": "/api/v1/images/priklad-042"
+      }
+    }
+  ],
+  "watchlist": [
+    {
+      "id": "m3",
+      "kind": "MOVIE",
+      "title": "Signál z Kalisto",
+      "year": 2026,
+      "durationMs": 7860000,
+      "synopsis": "Posádka údržbářské lodi zachytí volání o pomoc, které sama odešle až za šest let.",
+      "genres": [
+        "Sci-fi",
+        "Dobrodružný"
+      ],
+      "rating": 8.2,
+      "progress": {
+        "type": "None"
+      },
+      "watchlisted": true,
+      "art": {
+        "poster": "/api/v1/images/priklad-007",
+        "backdrop": "/api/v1/images/priklad-008"
+      }
+    }
+  ],
+  "finished": [
+    {
+      "id": "m4",
+      "kind": "MOVIE",
+      "title": "Hodina mezi psem a vlkem",
+      "year": 2024,
+      "durationMs": 6720000,
+      "synopsis": "Vyšetřovatelka má jedinou hodinu denně, kdy svědek mluví pravdu.",
+      "genres": [
+        "Krimi",
+        "Drama"
+      ],
+      "rating": 7.6,
+      "progress": {
+        "type": "Finished"
+      },
+      "watchlisted": false,
+      "art": {
+        "poster": "/api/v1/images/priklad-009",
+        "backdrop": "/api/v1/images/priklad-010"
+      }
+    }
+  ]
+}
