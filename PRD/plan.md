@@ -26,7 +26,8 @@ vbplayer/
 ## Etapy
 
 ### 0. Příprava
-Repozitář, sestavení aplikace i serveru, CI. Na tomhle počítači chybí Android SDK a kompilátor Kotlinu.
+Repozitář, sestavení aplikace i serveru, CI.
+**Stav 27. 12. 2026:** `:contract` se překládá a prázdná aplikace běží v emulátoru Google TV (Android 36). CI je napsané, zbývá jeho první běh na GitHubu.
 **Hotovo, když** se `:contract` přeloží, prázdná aplikace se spustí v emulátoru a CI projde.
 
 ### 1. Kontrakt
