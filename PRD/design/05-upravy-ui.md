@@ -78,7 +78,13 @@ Klávesnice vlevo, výsledky vpravo, jako v prototypu.
 - Hotovo: detail filmu a seriálu, výběr série a dílu, Chci vidět, odebrání z historie, podobné tituly. Z rozkoukaných se otevře podržením OK. Lišta v detailu není, ven vede Zpět na ovladači nebo viditelné tlačítko Zpět vlevo nahoře. Stejné tlačítko je i v přehrávači.
 - Hotovo: ovládání myší, dotykem a klávesnicí na telefonu a Chromebooku. Rozvržení se zvětší nebo zmenší podle okna, telefon je vždy na šířku.
 - Hotovo: díly jsou v mřížce po čtyřech, popis vybraného dílu je v pruhu dole.
-- Hotovo: Hledání s klávesnicí vlevo a výsledky vpravo. Při psaní maže Zpět poslední písmeno. Hledání hlasem zatím není.
+- Hotovo: Hledání s klávesnicí vlevo a výsledky vpravo. Při psaní maže Zpět poslední písmeno. Vedle mezery je tlačítko „Hlasem“, když televize umí rozpoznat řeč.
+- Hotovo: **další díl sám od sebe**. Nabídka se ukáže půl minuty před koncem, odpočítává do skutečného konce a teprve tam přepne, protože zdroje začátek titulků neuvádějí. Po třech dílech bez jediného stisku se zeptá „Ještě se díváte?“ a čeká. Vypíná se v Nastavení.
+- Hotovo: **rychlost** 0,75× až 2×. Platí i pro další díl, u jiného titulu se vrátí na normální.
+- Hotovo: **obraz při posunu**. Při podržení šipky nebo tažení po ose ukazuje přehrávač místo, kam divák míří. Samostatné náhledy by potřebovaly druhý dekodér, který malá televize nemá. Jednotlivé stisky dál skočí jednou, na konci.
+- Hotovo: **Nastavení pro diváka**: kvalita, jazyk zvuku, titulky, další díl, barva, řada na ploše televize a mazání dat. Adresy zdroje a aktualizací jsou pod Pokročilé.
+- Hotovo: řada **Doporučeno pro vás** na konci Domů: nejlépe hodnocené z žánru, který má divák v historii a Chci vidět nejčastěji (aspoň dva tituly). Počítá se jen v televizi.
+- Hotovo: **rozkoukané na domovské obrazovce televize** a ohlášení přehrávání systému (`MediaSession`). Jestli řadu ukáže, rozhoduje televize.
 - Přihlášení: `VbAccount` v `:backend-sosac` ověří údaje přímo u Streamuj.tv (`POST /login`), teprve pak je šifrovaně uloží; tlačítko „Ověřit údaje“ je ověří bez uložení. Adresy API metadat a přehrávání jsou v sekci Nastavení předvyplněné a jdou změnit nebo vrátit na výchozí.
 - Hotovo: vyhledávání podle žánru (i A–Z a roku) v sekci Filmy a Seriály; žánry se berou ze zdroje a jsou česky.
 - Hotovo: samostatná sekce **Chci vidět** v levé liště pro tituly označené k pozdějšímu zhlédnutí.

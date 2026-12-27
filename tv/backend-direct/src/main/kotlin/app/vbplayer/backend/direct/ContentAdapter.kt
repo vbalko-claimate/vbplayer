@@ -4,6 +4,8 @@
  */
 package app.vbplayer.backend.direct
 
+import kotlinx.serialization.Serializable
+
 /** Metody nevyhazují nic kromě [AdapterError] a CancellationException. */
 interface ContentAdapter {
     val capabilities: AdapterCapabilities
@@ -30,6 +32,7 @@ data class AdapterCapabilities(
     val requiresAuthentication: Boolean = false,
 )
 
+@Serializable
 enum class SourceType { MOVIE, SERIES }
 enum class CatalogSort { TITLE, YEAR, RATING, ADDED }
 
@@ -45,6 +48,7 @@ data class CatalogQuery(
     val descending: Boolean? = null,
 )
 
+@Serializable
 data class SourceTitle(
     val id: String,
     val title: String,
@@ -58,10 +62,14 @@ data class SourceTitle(
     val rating: Double? = null,
 )
 
+@Serializable
 data class CatalogPage(val items: List<SourceTitle>, val page: Int, val hasNext: Boolean, val total: Int? = null)
 
+@Serializable
 data class SourceDetail(val title: SourceTitle, val seasons: List<SourceSeason> = emptyList())
+@Serializable
 data class SourceSeason(val number: Int, val episodes: List<SourceEpisode>)
+@Serializable
 data class SourceEpisode(
     val id: String,
     val title: String,

@@ -141,6 +141,7 @@ interface CatalogPort {
      * nepřesune ani nepřidá nad jinou, jinak by divákovi ujel obsah pod fokusem.
      */
     fun home(): Flow<List<Shelf>>
+    /** Načte řadu znovu. Co už je vidět, zůstane, dokud nepřijde nové. */
     suspend fun retryShelf(id: String)
 
     suspend fun genres(kind: TitleKind): Outcome<List<Genre>>
@@ -168,7 +169,8 @@ enum class SelectAction { OPEN_DETAIL, PLAY }
 
 sealed interface ShelfContent {
     data object Loading : ShelfContent
-    data class Ready(val items: List<TitleCard>) : ShelfContent   // nikdy prázdné
+    /** [items] nikdy prázdné. stale = zdroj neodpověděl, řada je z mezipaměti. */
+    data class Ready(val items: List<TitleCard>, val stale: Boolean = false) : ShelfContent
     data object Empty : ShelfContent                              // UI řadu vynechá
     data class Failed(val error: BackendError) : ShelfContent     // UI nabídne Zkusit znovu
 }

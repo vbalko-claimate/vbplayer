@@ -106,6 +106,13 @@ Schopnost rozhoduje o předvolbách v nastavení a o filtrech. Tlačítka v pře
 - `report` se nečeká. Backend hlášení slučuje a po obnovení stav uloží lokálně, takže se pozice neztratí.
 - Když adresa vyprší, rozhraní jednou samo zavolá `refresh` a pokračuje ze stejného místa. Teprve druhé selhání do minuty ukáže divákovi.
 
+## Mezipaměť
+
+- Domů ukáže hned poslední známé řady a na pozadí je obnoví. Co je vidět, nezmizí ani po neúspěchu.
+- Seznamy a detaily se do 10 minut berou z mezipaměti, žánry do 24 hodin. Pak se ptá zdroje, a když do 5 s neodpoví, poslouží stará odpověď.
+- Stará odpověď je označená `stale` a rozhraní to napíše vedle nadpisu. Titul, který zdroj zrušil, stará odpověď nezakryje.
+- Klíčem je i adresa zdroje, po její změně se staré seznamy nepoužijí. Streamy a účet se neukládají.
+
 ## Rychlost
 
 | Volání | Cíl | Co když ne |

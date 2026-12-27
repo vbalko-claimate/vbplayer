@@ -89,3 +89,15 @@ internal fun LocalState.done(): List<TitleCard> {
     }
     return (series + movies.map { it.card.toCard().with(this) to it.at }).sortedByDescending { it.second }.map { it.first }
 }
+
+/** Žánr, který divák sleduje nejčastěji. */
+internal data class Taste(val type: SourceType, val genre: String)
+
+/** Z historie a Chci vidět, seriál se počítá jednou. Jeden titul ještě vkus není. */
+internal fun LocalState.taste(): Taste? = (watched.values.map { it.card } + watchlist).distinctBy { it.seriesId ?: it.id }
+    .flatMap { c -> c.genres.distinct().map { Taste(if (c.kind == TitleKind.MOVIE.name) SourceType.MOVIE else SourceType.SERIES, it) } }
+    .groupingBy { it }.eachCount().filterValues { it >= 2 }
+    .entries.sortedWith(compareByDescending<Map.Entry<Taste, Int>> { it.value }.thenBy { it.key.genre }).firstOrNull()?.key
+
+/** Titul nebo díl z něj už divák viděl, rozkoukal nebo má v Chci vidět. */
+internal fun LocalState.knows(id: String) = id in watched || id in upNext || watched.values.any { it.card.seriesId == id } || watchlist.any { it.id == id }

@@ -97,4 +97,20 @@ class PlayerRulesTest {
         assertEquals("televize se nemění", 2f, fit(1920f, 1080f))
         assertEquals("telefon na šířku", 2f, fit(2400f, 1080f)); assertEquals("okno na Chromebooku", 1f, fit(960f, 900f))
     }
+
+    @Test fun `dalsi dil se nabidne pred koncem`() {
+        assertEquals(listOf(false, true), listOf(1_769_999L, 1_770_000L).map { nextDue(it, 1_800_000, null) })
+        assertEquals(true, nextDue(1_700_000, 1_800_000, credits = 1_700_000))
+        assertEquals("krátké video", false, nextDue(15_000, 40_000, null))
+        assertEquals("délka ještě není známá", false, nextDue(0, 0, null))
+    }
+
+    @Test fun `stazene video se vejde do pameti male televize`() = assertEquals(listOf(48, 96, 128, 32), listOf(128, 256, 512, 32).map { bufferBytes(it) / 1024 / 1024 })
+
+    @Test fun `rychlost se pise cesky`() = assertEquals(listOf("0,75×", "1×", "1,5×"), listOf(.75f, 1f, 1.5f).map(::speedName))
+
+    @Test fun `z reci se hleda jen nazev`() {
+        assertEquals("pán prstenů 2", spokenQuery(listOf("Pán prstenů, 2.", "jiný návrh")))
+        assertEquals(listOf(null, null, null), listOf(null, emptyList(), listOf(" ?")).map(::spokenQuery))
+    }
 }

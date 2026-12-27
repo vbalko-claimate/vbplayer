@@ -31,7 +31,9 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +60,8 @@ import app.vbplayer.contract.ShelfLayout
 import app.vbplayer.contract.TitleCard
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Kde divák byl. Přežije odchod do přehrávače, aby se vrátil na stejnou kartu. */
 @Stable
@@ -96,12 +100,16 @@ internal fun HomeScreen(all: List<Shelf>, memory: HomeMemory, onRetry: (String) 
     val requester = remember { FocusRequester() }
     val anyReady = shown.any { it.content is ShelfContent.Ready }
 
+    val latest by rememberUpdatedState(shown)
     LaunchedEffect(anyReady) {
         if (!anyReady || focused != null) return@LaunchedEffect
-        val spot = landing(shown, memory.last) ?: return@LaunchedEffect
+        // Místní řady jsou připravené dřív než katalog. Chvíli se počká, ať výběr nezačne až pod první řadou.
+        if (memory.last == null) withTimeoutOrNull(400) { snapshotFlow { latest.first().content }.first { it != ShelfContent.Loading } }
+        val rows = latest
+        val spot = landing(rows, memory.last) ?: return@LaunchedEffect
         target = spot
-        val row = shown.indexOfFirst { it.id == spot.shelf }
-        val card = (shown[row].content as ShelfContent.Ready).items.indexOfFirst { it.id.raw == spot.title }
+        val row = rows.indexOfFirst { it.id == spot.shelf }
+        val card = (rows[row].content as ShelfContent.Ready).items.indexOfFirst { it.id.raw == spot.title }
         // Co je po návratu pořád vidět, to se nesmí pohnout.
         suspend fun LazyListState.show(i: Int) { if (layoutInfo.visibleItemsInfo.none { it.index == i }) scrollToItem(i) }
         memory.column.show(row)
@@ -128,7 +136,10 @@ internal fun HomeScreen(all: List<Shelf>, memory: HomeMemory, onRetry: (String) 
         ) {
             items(shown, key = { it.id }) { shelf ->
                 Column {
-                    Line(shelf.title, Vb.t20, Modifier.padding(start = Vb.left, bottom = 11.dp))
+                    Row(Modifier.padding(start = Vb.left, bottom = 11.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                        Line(shelf.title, Vb.t20)
+                        if ((shelf.content as? ShelfContent.Ready)?.stale == true) Line(STALE, Vb.t14)
+                    }
                     when (val c = shelf.content) {
                         ShelfContent.Loading -> Skeletons(Modifier.padding(start = Vb.left), shelf.layout.width, shelf.layout.height)
                         is ShelfContent.Failed -> Row(Modifier.padding(start = Vb.left), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
@@ -185,7 +196,8 @@ private fun Hero(t: TitleCard, hint: Boolean, modifier: Modifier) = Column(modif
     Line(t.title, if (t.title.length > 20) Vb.t28 else Vb.t40)
     val left = (t.progress as? Progress.Partial)?.let(::remaining)
     Facts(t, left ?: t.genres.take(2).joinToString(", ").ifEmpty { null })
-    t.synopsis?.let { Line(it, Vb.t16, maxLines = if (hint) 2 else 3) }
+    t.synopsis?.let { Line(it, Vb.t16, maxLines = if (hint || t.reason != null) 2 else 3) }
+    t.reason?.let { Line(it, Vb.t14, Modifier.padding(top = 6.dp)) }
     if (hint) Line(if (Pointer.keys) "OK přehraje, podržením OK otevřete podrobnosti" else "Klepnutím přehrajete, podržením otevřete podrobnosti", Vb.t14, Modifier.padding(top = 6.dp))
 }
 

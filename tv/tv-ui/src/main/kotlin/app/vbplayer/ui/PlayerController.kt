@@ -1,5 +1,6 @@
 package app.vbplayer.ui
 
+import android.app.ActivityManager
 import android.content.Context
 import android.net.Uri
 import android.os.SystemClock
@@ -22,7 +23,9 @@ import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.LoadEventInfo
@@ -33,6 +36,7 @@ import app.vbplayer.contract.PlaybackEvent
 import app.vbplayer.contract.PlaybackPort
 import app.vbplayer.contract.PlaybackSession
 import app.vbplayer.contract.StartAt
+import app.vbplayer.contract.TitleCard
 import app.vbplayer.contract.TitleId
 import app.vbplayer.contract.VbLog
 import java.io.IOException
@@ -50,6 +54,14 @@ internal fun seekTarget(from: Long, direction: Int, step: Long, duration: Long):
     if (direction > 0) maxOf(from, minOf(from + step, duration - 5_000)) else (from - step).coerceAtLeast(0)
 
 private const val HELD_STEP_MS = 120L
+/** Obraz při posunu se mění nejvýš takhle často, každý je dotaz na zdroj. */
+private const val PREVIEW_MS = 400L
+
+/** Jestli už nabídnout další díl. Kde začínají titulky, většinou nikdo neví, proto půl minuty před koncem. */
+internal fun nextDue(position: Long, duration: Long, credits: Long?): Boolean = duration > 0 && position >= (credits ?: maxOf(duration - 30_000, duration / 2))
+
+/** Kolik smí zabrat stažené video. Výchozích 131 MB by se do paměti malé televize nevešlo. */
+internal fun bufferBytes(heapMb: Int): Int = (heapMb * 3 / 8).coerceIn(32, 128) * 1024 * 1024
 
 /** Jeden otevřený titul: přehrávač, posun a hlášení pozice backendu. */
 @Stable
@@ -59,8 +71,9 @@ internal class PlayerController(
     private val port: PlaybackPort,
     private val scope: CoroutineScope,
     private val online: () -> Boolean,
-    private val memory: SubtitleMemory,
-    private val onEnd: () -> Unit,
+    private val memory: PlayerMemory,
+    /** Další díl na povel z televize, třeba hlasem. */
+    onNext: () -> Unit,
 ) {
     var session by mutableStateOf<PlaybackSession?>(null); private set
     var error by mutableStateOf<ErrorCode?>(null); private set
@@ -71,6 +84,11 @@ internal class PlayerController(
     /** Kam divák míří, dokud nepustí šipku. null = neposouvá. */
     var target by mutableStateOf<Long?>(null); private set
     val seeking by derivedStateOf { target != null }
+    val speed get() = memory.speed
+    var ended by mutableStateOf(false); private set
+    var next by mutableStateOf<TitleCard?>(null); private set
+    /** Čas nabídnout další díl. Posun zpátky nabídku zase schová. */
+    val nextDue by derivedStateOf { next != null && target == null && error == null && (ended || nextDue(position, duration, session?.creditsStartMs)) }
 
     var subtitles by mutableStateOf<List<TrackChoice>>(emptyList()); private set
     /** null = vypnuté */
@@ -87,7 +105,9 @@ internal class PlayerController(
         .setMediaSourceFactory(DefaultMediaSourceFactory(context).setDataSourceFactory(http))
         .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
         .setHandleAudioBecomingNoisy(true)
+        .setLoadControl(DefaultLoadControl.Builder().setTargetBufferBytes(bufferBytes(context.getSystemService(ActivityManager::class.java).memoryClass)).build())
         .build()
+    private val remote = SystemControls(context, player, { next != null }, onNext)
 
     private var id: TitleId? = null
     private var begin = StartAt.RESUME
@@ -98,12 +118,15 @@ internal class PlayerController(
     private var repeats = 0
     private var steppedAt = 0L
     private var commit: Job? = null
+    /** Kde se hrálo, než posun začal ukazovat jiná místa. null = obraz se nehnul. */
+    private var origin: Long? = null
+    private var previewedAt = 0L
 
     init {
         player.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 waiting = state == Player.STATE_BUFFERING
-                if (state == Player.STATE_ENDED) { finish(PlaybackEvent.Completed(duration)); onEnd() }
+                if (state == Player.STATE_ENDED) { finish(PlaybackEvent.Completed(duration)); ended = true }
             }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { playing = playWhenReady; if (!playWhenReady) savePosition() }
             override fun onTracksChanged(tracks: Tracks) = readTracks(tracks)
@@ -134,11 +157,11 @@ internal class PlayerController(
     }
 
     fun open(title: TitleId, start: StartAt) {
-        id = title; begin = start; error = null; waiting = true; openedAt = SystemClock.elapsedRealtime(); firstFrame = false
+        id = title; begin = start; error = null; ended = false; waiting = true; openedAt = SystemClock.elapsedRealtime(); firstFrame = false
         scope.launch {
             when (val o = port.open(title, start)) {
                 is Outcome.Failed -> fail(o.error.code)
-                is Outcome.Ok -> { load(o.value, o.value.startPositionMs); player.play(); port.report(o.value.id, PlaybackEvent.Started(position)) }
+                is Outcome.Ok -> { load(o.value, o.value.startPositionMs); player.setPlaybackSpeed(memory.speed); player.play(); port.report(o.value.id, PlaybackEvent.Started(position)) }
             }
         }
     }
@@ -147,7 +170,7 @@ internal class PlayerController(
     fun retry() { id?.let { open(it, if (begin == StartAt.BEGINNING && position < 10_000) begin else StartAt.RESUME) } }
 
     private fun load(s: PlaybackSession, at: Long) {
-        session = s
+        session = s; next = s.next
         http.setDefaultRequestProperties(s.source.headers)
         cues = emptyList(); subtitleFailed = false
         // Titulky zapne až readTracks, dřív se neví, které film má.
@@ -156,7 +179,8 @@ internal class PlayerController(
         val side = s.subtitles.map {
             MediaItem.SubtitleConfiguration.Builder(Uri.parse(it.url)).setId(it.id).setLanguage(it.language.iso).setLabel(it.label).setMimeType(it.mimeType).build()
         }
-        player.setMediaItem(MediaItem.Builder().setUri(s.source.url).setMimeType(s.source.mimeType).setSubtitleConfigurations(side).build(), at)
+        player.setMediaItem(MediaItem.Builder().setUri(s.source.url).setMimeType(s.source.mimeType).setSubtitleConfigurations(side).setMediaMetadata(describe(s.title)).build(), at)
+        remote.refresh()
         if (!stopped) player.prepare()
         position = at
         duration = s.title.durationMs ?: 0
@@ -207,11 +231,13 @@ internal class PlayerController(
         }
     }
 
+    fun chooseSpeed(value: Float) { memory.speed = value; player.setPlaybackSpeed(value) }
+
     fun restart() { cancelSeek(); position = 0; player.seekTo(0); player.play() }
 
     private fun refreshClock() {
         if (session == null || error != null) return
-        position = player.currentPosition
+        position = here()
         player.duration.takeIf { it != C.TIME_UNSET }?.let { duration = it }
     }
 
@@ -227,24 +253,46 @@ internal class PlayerController(
         repeats = if (held) repeats + 1 else 0
         if (duration <= 0) return
         target = seekTarget(target ?: player.currentPosition, direction, seekStep(repeats), duration)
+        // Pár jednotlivých stisků skočí jednou na konci. Kdo šipku drží, potřebuje vidět, kudy jede.
+        if (repeats > 1) preview()
         commit?.cancel()
         commit = scope.launch { delay(600); commitSeek() }
     }
 
     /** Tažení po ose. Přeskočí se až po puštění. */
-    fun scrub(to: Long) { if (duration <= 0) return; commit?.cancel(); target = to.coerceIn(0, (duration - 5_000).coerceAtLeast(0)) }
+    fun scrub(to: Long) { if (duration <= 0) return; commit?.cancel(); target = to.coerceIn(0, (duration - 5_000).coerceAtLeast(0)); preview() }
+
+    /** Přehrávač sám ukáže obraz z místa, kam divák míří. Druhý dekodér na náhledy malá televize nemá. */
+    private fun preview() {
+        val to = target ?: return
+        val now = SystemClock.elapsedRealtime()
+        // Dokud se neukázal předchozí obraz, další by ho jen zrušil.
+        if (now - previewedAt < if (player.playbackState == Player.STATE_BUFFERING) 4 * PREVIEW_MS else PREVIEW_MS) return
+        previewedAt = now
+        if (origin == null) { origin = player.currentPosition; player.setSeekParameters(SeekParameters.CLOSEST_SYNC); player.isScrubbingModeEnabled = true }
+        player.seekTo(to)
+    }
+
+    /** Skutečné místo ve filmu, i když obraz zrovna ukazuje jiné. */
+    private fun here() = origin ?: player.currentPosition
+
+    private fun endPreview(): Long? {
+        val from = origin ?: return null
+        origin = null; player.isScrubbingModeEnabled = false; player.setSeekParameters(SeekParameters.EXACT)
+        return from
+    }
 
     fun commitSeek() {
         val to = target ?: return
-        commit?.cancel(); target = null
+        commit?.cancel(); target = null; endPreview()
         position = to
         player.seekTo(to)
         savePosition()
     }
 
-    fun cancelSeek() { commit?.cancel(); target = null }
+    fun cancelSeek() { commit?.cancel(); target = null; endPreview()?.let { position = it; player.seekTo(it) } }
 
-    private fun savePosition() { val s = session ?: return; if (error == null) port.report(s.id, PlaybackEvent.Position(player.currentPosition, duration)) }
+    private fun savePosition() { val s = session ?: return; if (error == null) port.report(s.id, PlaybackEvent.Position(here(), duration)) }
     private fun finish(event: PlaybackEvent) { session?.let { port.report(it.id, event) }; session = null }
 
     private fun fail(code: ErrorCode) { waiting = false; error = code }
@@ -252,8 +300,9 @@ internal class PlayerController(
     /** Adresa mohla vypršet: jednou si řekneme o novou sami, druhé selhání do minuty ukážeme. */
     private fun failed(e: PlaybackException) {
         val s = session ?: return
-        val at = player.currentPosition
+        val at = here()
         savePosition()
+        cancelSeek()
         Log.w("VBPlayer", "přehrávač selhal: ${e.errorCodeName}")
         VbLog.w("Player", "playback failed: ${e.errorCodeName} code=${e.errorCode} pos=$at/${duration}")
         val network = e.errorCode in 2000..2999
@@ -277,8 +326,9 @@ internal class PlayerController(
 
     fun close() {
         commit?.cancel()
-        if (error == null) finish(PlaybackEvent.Stopped(player.currentPosition, duration))
+        if (error == null) finish(PlaybackEvent.Stopped(here(), duration))
         session = null
+        remote.release()
         player.release()
     }
 }

@@ -1,0 +1,3 @@
+# Co má Android přeložit předem, aby první spuštění a posouvání netrhalo. Knihovny si přidávají svoje.
+HSPLapp/vbplayer/**;->**(**)**
+Lapp/vbplayer/**;

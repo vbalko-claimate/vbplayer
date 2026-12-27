@@ -48,3 +48,6 @@ internal fun facts(t: TitleCard): String = listOfNotNull(
 internal fun fraction(t: TitleCard): Float? = (t.progress as? Progress.Partial)?.takeIf { it.durationMs > 0 }?.let { (it.positionMs.toFloat() / it.durationMs).coerceIn(0f, 1f) }
 
 internal fun remaining(p: Progress.Partial) = "zbývá ${length(p.durationMs - p.positionMs)}"
+
+/** Nenápadně vedle nadpisu, když je obsah z mezipaměti. */
+internal const val STALE = "Zdroj neodpovídá, ukazuji uložený seznam"

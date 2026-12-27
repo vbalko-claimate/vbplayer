@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +41,7 @@ import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 
 /** Ikony Phosphor (MIT), stejné jako v prototypu. */
 private fun icon(name: String, path: String) =
@@ -66,13 +68,21 @@ internal enum class Section(val label: String, val icon: ImageVector) {
  */
 @Composable
 internal fun Rail(section: Section, current: FocusRequester, content: FocusRequester, onOpenChange: (Boolean) -> Unit, onSelect: (Section) -> Unit) {
+    var inside by remember { mutableStateOf(false) }
     var open by remember { mutableStateOf(false) }
+    // Při startu drží fokus lišta, než se načte obsah. Aby jen neproblikla, poprvé chvíli počká.
+    var settled by remember { mutableStateOf(false) }
+    LaunchedEffect(inside) {
+        if (inside && !settled) delay(800)
+        open = inside
+        if (inside) settled = true
+    }
     val shade by animateFloatAsState(if (open) 1f else 0f, tween(200), label = "rail")
     Box(Modifier.fillMaxHeight().width(112.dp).background(Brush.horizontalGradient(0f to Vb.bg, .84f to Vb.bg, 1f to Color.Transparent)))
     Box(Modifier.fillMaxHeight().width(420.dp).graphicsLayer { alpha = shade }.background(Brush.horizontalGradient(0f to Vb.bg, .5f to Vb.bg, 1f to Color.Transparent)))
     Column(
         Modifier.fillMaxHeight().padding(start = Vb.edge, top = Vb.top, bottom = Vb.top)
-            .onFocusChanged { if (open != it.hasFocus) { open = it.hasFocus; onOpenChange(it.hasFocus) } }
+            .onFocusChanged { if (inside != it.hasFocus) { settled = settled || inside; inside = it.hasFocus; onOpenChange(it.hasFocus) } }
             .focusProperties { onEnter = { current.requestFocus() } }.focusGroup(),
         Arrangement.spacedBy(6.dp),
     ) {

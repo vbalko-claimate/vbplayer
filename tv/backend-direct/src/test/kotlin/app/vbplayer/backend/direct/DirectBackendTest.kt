@@ -7,6 +7,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -210,5 +211,74 @@ class DirectBackendTest {
     @Test fun `nastaveni prezije restart`() = runTest {
         backend().preferences.update(PlaybackPreferences(maxQuality = Quality.HD, autoplayNext = false))
         assertEquals(PlaybackPreferences(maxQuality = Quality.HD, autoplayNext = false), backend().preferences.playback.value)
+    }
+
+    // ───────────────────────────── mezipaměť a doporučení
+
+    private val cacheDir = File(dir, "catalog")
+    private fun TestScope.cached(source: Source, store: LocalStore = store()) = DirectBackend(source, store, { online }, { time }, cache = CatalogCache(cacheDir, { time }))
+    private suspend fun DirectBackend.shelf(id: String, wanted: (ShelfContent) -> Boolean = { it != ShelfContent.Loading }) = catalog.home().map { l -> l.first { it.id == id }.content }.first(wanted)
+
+    @Test fun `pri vypadku zdroje slouzi ulozeny katalog i po restartu`() = runTest {
+        val q = BrowseQuery(TitleKind.MOVIE)
+        cached(Source()).run { catalog.browse(q).ok(); catalog.detail(TitleId("s")).ok(); assertFalse((shelf("new-movies") as ShelfContent.Ready).stale) }
+        time += 3_600_000
+        for (code in listOf(AdapterErrorCode.UPSTREAM_UNAVAILABLE, null)) {
+            val down = cached(Source().apply { fail = code; hang = code == null })
+            val page = down.catalog.browse(q) as Outcome.Ok
+            assertEquals("m", page.value.items.single().id.raw); assertTrue(page.stale)
+            assertEquals(3, (down.catalog.detail(TitleId("s")) as Outcome.Ok).also { assertTrue(it.stale) }.value.seasons.single().episodes.size)
+            assertEquals("m", (down.shelf("new-movies") { (it as? ShelfContent.Ready)?.stale == true } as ShelfContent.Ready).items.single().id.raw)
+        }
+    }
+
+    @Test fun `zmizely titul ulozena odpoved nezakryje`() = runTest {
+        cached(Source()).catalog.detail(TitleId("m")).ok()
+        time += 3_600_000
+        assertEquals(ErrorCode.NOT_FOUND, cached(Source().apply { fail = AdapterErrorCode.NOT_FOUND }).catalog.detail(TitleId("m")).code())
+    }
+
+    @Test fun `cerstva odpoved se nepta zdroje, stara ano`() = runTest {
+        val source = Source(); val b = cached(source)
+        b.catalog.detail(TitleId("s")).ok()
+        source.episodes = source.episodes.take(1)
+        assertEquals(3, b.catalog.detail(TitleId("s")).ok().seasons.single().episodes.size)
+        time += 3_600_000
+        assertEquals(1, b.catalog.detail(TitleId("s")).ok().seasons.single().episodes.size)
+        b.catalog.clearCache(); source.fail = AdapterErrorCode.UPSTREAM_UNAVAILABLE
+        assertEquals(ErrorCode.SERVICE_DOWN, b.catalog.detail(TitleId("s")).code())
+    }
+
+    @Test fun `poskozeny soubor mezipameti nevadi`() = runTest {
+        cached(Source()).catalog.detail(TitleId("m")).ok()
+        cacheDir.listFiles()!!.forEach { it.writeText("{") }
+        assertEquals("Film", cached(Source()).catalog.detail(TitleId("m")).ok().card.title)
+    }
+
+    @Test fun `mezipamet neroste bez konce`() {
+        val c = CatalogCache(cacheDir, { time }, limit = 10)
+        repeat(41) { c.put("k$it", kotlinx.serialization.serializer<String>(), "x") }
+        assertTrue(cacheDir.listFiles()!!.size <= 30)
+    }
+
+    private fun genreCard(id: String, vararg genres: String, series: String? = null) = StoredCard(id, if (series == null) "MOVIE" else "EPISODE", id, genres = genres.toList(), seriesId = series)
+
+    @Test fun `vkus se pozna az ze dvou titulu a serial se pocita jednou`() {
+        fun seen(vararg c: StoredCard) = LocalState(watched = c.associate { it.id to Watched(it, 1, 2, false, 1) })
+        assertNull(LocalState().taste())
+        assertNull(seen(genreCard("e1", "Krimi", series = "s"), genreCard("e2", "Krimi", series = "s")).taste())
+        assertEquals(Taste(SourceType.MOVIE, "Krimi"), seen(genreCard("a", "Krimi", "Drama"), genreCard("b", "Krimi"), genreCard("e1", "Drama", series = "s")).taste())
+    }
+
+    @Test fun `doporuceni vynecha zname tituly a je posledni`() = runTest {
+        val store = store()
+        store.update { LocalState(watched = listOf(genreCard("m", "Krimi")).associate { it.id to Watched(it, 1, 2, false, 1) }, watchlist = listOf(genreCard("x", "Krimi"))) }
+        val source = object : ContentAdapter by Source() {
+            override val capabilities = AdapterCapabilities(genre = true)
+            override suspend fun getCatalog(query: CatalogQuery) = CatalogPage(listOf("m", "x", "low", "high").map { SourceTitle(it, it, SourceType.MOVIE, rating = if (it == "high") 9.0 else 1.0) }, 1, false)
+        }
+        val b = DirectBackend(source, store)
+        assertEquals("for-you", b.catalog.home().first().last().id)
+        assertEquals(listOf("high", "low"), (b.shelf("for-you") { it is ShelfContent.Ready } as ShelfContent.Ready).items.map { it.id.raw })
     }
 }

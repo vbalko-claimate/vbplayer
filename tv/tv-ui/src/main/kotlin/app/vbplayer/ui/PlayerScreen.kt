@@ -45,11 +45,13 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -92,21 +94,25 @@ import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
-private enum class Panel { SUBTITLES, SOUND }
+private enum class Panel(val title: String) { SUBTITLES("Titulky"), SOUND("Zvuk a kvalita"), SPEED("Rychlost") }
+
+private val SPEEDS = listOf(.75f, 1f, 1.25f, 1.5f, 2f)
+internal fun speedName(v: Float) = (if (v % 1f == 0f) "${v.toInt()}" else "$v".replace('.', ',')) + "×"
 private class PlayerButton(val label: String, val run: () -> Unit)
 private class Choice(val label: String, val selected: Boolean, val section: String? = null, val run: () -> Unit)
 
 @OptIn(UnstableApi::class)
 @Composable
-internal fun PlayerScreen(port: PlaybackPort, title: TitleCard, start: StartAt, online: () -> Boolean, memory: SubtitleMemory, onNext: (TitleCard) -> Unit, onExit: () -> Unit) {
+internal fun PlayerScreen(port: PlaybackPort, title: TitleCard, start: StartAt, online: () -> Boolean, memory: PlayerMemory, autoplay: Boolean, onNext: (card: TitleCard, auto: Boolean) -> Unit, onExit: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val c = remember { PlayerController(context.applicationContext, port, scope, online, memory, onExit) }
+    val follow by rememberUpdatedState(onNext)
+    val c = remember { lateinit var made: PlayerController; PlayerController(context.applicationContext, port, scope, online, memory) { made.next?.let { follow(it, false) } }.also { made = it } }
     DisposableEffect(c) { c.open(title.id, start); onDispose { c.close() } }
     LifecycleStartEffect(c) { c.foreground(); onStopOrDispose { c.background() } }
 
     val view = LocalView.current
-    val awake = c.playing && c.error == null
+    val awake = c.playing && c.error == null && !c.ended
     DisposableEffect(awake) { view.keepScreenOn = awake; onDispose { view.keepScreenOn = false } }
 
     var controls by remember { mutableStateOf(true) }
@@ -119,8 +125,27 @@ internal fun PlayerScreen(port: PlaybackPort, title: TitleCard, start: StartAt, 
     var panel by remember { mutableStateOf<Panel?>(null) }
     var choiceIndex by remember { mutableIntStateOf(0) }
 
+    // Divák chce vidět titulky. Posun zpátky před ně odmítnutí zruší.
+    var declined by remember { mutableStateOf(false) }
+    LaunchedEffect(c.nextDue) { if (!c.nextDue) declined = false }
+    val offer = c.next?.takeIf { c.nextDue && !declined && panel == null }
+    /** Po třech dílech bez zásahu se čeká na odpověď, televize by jinak hrála do rána. */
+    val ask = remember(offer != null) { memory.autoRuns >= 3 }
+    var offerIndex by remember(offer != null) { mutableIntStateOf(0) }
+    val offerButtons = if (offer == null) emptyList() else listOf(
+        PlayerButton(if (autoplay && !ask && !c.ended) "Pustit (${((c.duration - c.position).coerceAtLeast(0) / memory.speed / 1000).toInt()})" else "Pustit") { onNext(offer, false) },
+        if (c.ended) PlayerButton("Zavřít", onExit) else PlayerButton("Nechat doběhnout") { declined = true },
+    )
+    LaunchedEffect(c.ended) {
+        if (!c.ended) return@LaunchedEffect
+        panel = null
+        val n = c.next
+        if (n == null || declined) onExit() else if (autoplay && !ask) onNext(n, true)
+    }
+
     BackHandler {
         when {
+            offer != null -> if (c.ended) onExit() else declined = true
             panel != null -> panel = null
             controlsFocused -> { controlsFocused = false; controls = true }
             c.target != null -> c.cancelSeek()
@@ -148,6 +173,7 @@ internal fun PlayerScreen(port: PlaybackPort, title: TitleCard, start: StartAt, 
             Choice("Celý obraz", !zoomed, "Obraz") { zoomed = false },
             Choice("Vyplnit obrazovku, okraje se oříznou", zoomed, "Obraz") { zoomed = true },
         )
+        Panel.SPEED -> SPEEDS.map { v -> Choice(if (v == 1f) "Normální" else speedName(v), v == memory.speed) { c.chooseSpeed(v) } }
         null -> emptyList()
     }
     fun show(p: Panel) { panel = p }
@@ -157,15 +183,30 @@ internal fun PlayerScreen(port: PlaybackPort, title: TitleCard, start: StartAt, 
         PlayerButton("Zpět", onExit),
         PlayerButton("Titulky: " + (c.subtitle?.label?.let { if (c.subtitleFailed) "nejdou načíst" else it } ?: if (c.subtitles.isEmpty()) "nejsou" else "vypnuté")) { show(Panel.SUBTITLES) },
         PlayerButton("Zvuk a kvalita") { show(Panel.SOUND) },
-        c.session?.next?.let { next -> PlayerButton("Další díl") { onNext(next) } },
+        PlayerButton(if (memory.speed == 1f) "Rychlost" else "Rychlost " + speedName(memory.speed)) { show(Panel.SPEED) },
+        c.next?.let { next -> PlayerButton("Další díl") { onNext(next, false) } },
         PlayerButton("Od začátku") { c.restart(); controlsFocused = false },
     )
 
     fun onKey(e: KeyEvent): Boolean {
         // Zpět řeší BackHandler. Nesmí předtím ukázat ovládání, jinak by ho jen schoval.
-        if (c.session == null || e.key == Key.Back) return false
+        if (e.key == Key.Back) return false
         val held = e.nativeKeyEvent.repeatCount > 0
+        if (offer != null) {
+            if (e.type == KeyEventType.KeyDown) when (e.key) {
+                Key.DirectionLeft -> offerIndex = 0
+                Key.DirectionRight -> offerIndex = 1
+                Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> if (!held) { memory.autoRuns = 0; offerButtons[offerIndex].run() }
+                Key.MediaPlayPause, Key.Spacebar -> if (!held) c.togglePlay()
+                Key.MediaPlay -> c.play()
+                Key.MediaPause, Key.MediaStop -> c.pause()
+                else -> if (!isNavigation(e.key)) return false
+            }
+            return true
+        }
+        if (c.session == null) return false
         if (e.type != KeyEventType.KeyDown) return true
+        memory.autoRuns = 0
         controls = true; touched++
         if (panel != null) {
             when (e.key) {
@@ -208,8 +249,9 @@ internal fun PlayerScreen(port: PlaybackPort, title: TitleCard, start: StartAt, 
         // Klik myší pozastaví film jako na počítači, dotyk jen ukáže nebo schová ovládání jako na telefonu.
         .pointerInput(Unit) {
             detectTapGestures {
-                touched++
+                touched++; memory.autoRuns = 0
                 when {
+                    offer != null -> Unit
                     panel != null -> panel = null
                     Pointer.hand == Hand.MOUSE -> { controls = true; if (c.session != null) c.togglePlay() }
                     else -> { controlsFocused = false; controls = !controls || !c.playing }
@@ -223,20 +265,33 @@ internal fun PlayerScreen(port: PlaybackPort, title: TitleCard, start: StartAt, 
                 scaleX = scale; scaleY = scale
             },
         )
-        AnimatedVisibility(controls && panel == null, enter = fadeIn(tween(180)), exit = fadeOut(tween(180))) {
+        AnimatedVisibility(controls && panel == null && offer == null, enter = fadeIn(tween(180)), exit = fadeOut(tween(180))) {
             Controls(c, title, if (controlsFocused) actionIndex else -1, buttons)
         }
-        Subtitles(c, raised = controls && panel == null)
-        if (c.waiting) Spinner(Modifier.align(Alignment.Center))
-        else if (!c.playing && panel == null && !c.seeking && c.session != null && Pointer.keys) Paused(Modifier.align(Alignment.Center))
-        if (!Pointer.keys && controls && panel == null && c.session != null) Row(Modifier.align(Alignment.Center), Arrangement.spacedBy(28.dp), Alignment.CenterVertically) {
+        Subtitles(c, raised = controls && panel == null && offer == null)
+        if (c.waiting && !c.seeking) Spinner(Modifier.align(Alignment.Center))
+        else if (!c.playing && panel == null && offer == null && !c.seeking && c.session != null && Pointer.keys) Paused(Modifier.align(Alignment.Center))
+        if (!Pointer.keys && controls && panel == null && offer == null && c.session != null) Row(Modifier.align(Alignment.Center), Arrangement.spacedBy(28.dp), Alignment.CenterVertically) {
             RoundButton("−10 s") { touched++; c.seek(-1, false) }
             Box(Modifier.size(88.dp).tap { touched++; c.togglePlay() }) { if (!c.waiting) { if (c.playing) Playing(Modifier) else Paused(Modifier) } }
             RoundButton("+10 s") { touched++; c.seek(1, false) }
         }
-        panel?.let { ChoicePanel(if (it == Panel.SUBTITLES) "Titulky" else "Zvuk a kvalita", if (it == Panel.SUBTITLES && c.subtitles.isEmpty()) "Tenhle titul titulky nemá." else null, choices, choiceIndex, { choiceIndex = it }) { choices.getOrNull(it)?.run?.invoke(); panel = null } }
+        panel?.let { ChoicePanel(it.title, if (it == Panel.SUBTITLES && c.subtitles.isEmpty()) "Tenhle titul titulky nemá." else null, choices, choiceIndex, { choiceIndex = it }) { choices.getOrNull(it)?.run?.invoke(); panel = null } }
+        offer?.let { NextOffer(it, if (ask) "Ještě se díváte?" else "Následuje", offerButtons, offerIndex, Modifier.align(Alignment.BottomEnd)) }
     }
 }
+
+private fun isNavigation(k: Key) = k == Key.DirectionUp || k == Key.DirectionDown
+
+/** Další díl vpravo dole, titulky filmu běží dál vedle něj. */
+@Composable
+private fun NextOffer(next: TitleCard, head: String, buttons: List<PlayerButton>, focused: Int, modifier: Modifier) =
+    Column(modifier.padding(end = Vb.edge, bottom = Vb.top).width(340.dp).background(Vb.surface1.copy(alpha = .96f), RoundedCornerShape(14.dp)).padding(18.dp)) {
+        Line(head, Vb.t20)
+        Box(Modifier.padding(top = 10.dp).fillMaxWidth().height(171.dp).clip(RoundedCornerShape(8.dp))) { Cover(next.art.still ?: next.art.backdrop, next.title) }
+        Line(listOfNotNull(episodeName(next), next.episode?.name).joinToString("  ·  "), Vb.t16.copy(color = Vb.ink), Modifier.padding(top = 10.dp, bottom = 12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { buttons.forEachIndexed { i, b -> PlayerAction(b.label, i == focused, b.run) } }
+    }
 
 @Composable
 private fun Playing(modifier: Modifier) = Canvas(modifier.size(88.dp)) {
@@ -321,7 +376,7 @@ private fun Controls(c: PlayerController, title: TitleCard, focused: Int, button
             title.episode?.let { Line(listOfNotNull(episodeName(title), it.name).joinToString("  ·  "), Vb.t16) }
         }
         val ready = c.session != null && c.duration > 0
-        if (ready) Line("Konec: " + time.format(Date(System.currentTimeMillis() + c.duration - (c.target ?: c.position))), Vb.t16.copy(color = Vb.ink), Modifier.align(Alignment.TopEnd))
+        if (ready) Line("Konec: " + time.format(Date(System.currentTimeMillis() + ((c.duration - (c.target ?: c.position)) / c.speed).toLong())), Vb.t16.copy(color = Vb.ink), Modifier.align(Alignment.TopEnd))
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (ready) Timeline(c.target ?: c.position, c.duration, c.target != null, c::scrub, c::commitSeek, c::cancelSeek)
             // Při posunu zůstane jen osa. Místo tlačítek zůstane prázdné, aby osa neposkočila.

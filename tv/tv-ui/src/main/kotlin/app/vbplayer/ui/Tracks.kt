@@ -2,6 +2,8 @@ package app.vbplayer.ui
 
 import androidx.annotation.OptIn
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.media3.common.C
@@ -10,8 +12,15 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import app.vbplayer.contract.languageName
 
-/** Co si divák vybral naposledy. Platí i pro další díl a další film, dokud se aplikace neukončí. */
-internal class SubtitleMemory { var wish by mutableStateOf<SubtitleWish?>(null) }
+/** Co přechází z titulu na titul, dokud se aplikace neukončí. */
+internal class PlayerMemory {
+    /** Titulky, které si divák vybral naposledy. Platí pro další díl i další film. */
+    var wish by mutableStateOf<SubtitleWish?>(null)
+    /** Rychlost platí pro další díl, u jiného titulu se vrátí na 1. */
+    var speed by mutableFloatStateOf(1f)
+    /** Kolik dílů za sebou se pustilo samo, aniž divák na cokoli sáhl. */
+    var autoRuns by mutableIntStateOf(0)
+}
 
 /** language i label null = titulky vypnuté. */
 internal data class SubtitleWish(val language: String?, val label: String?) { companion object { val OFF = SubtitleWish(null, null) } }

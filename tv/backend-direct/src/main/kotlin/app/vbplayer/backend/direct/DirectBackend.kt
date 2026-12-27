@@ -18,20 +18,25 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
 
 /**
  * [TvBackend] nad jakýmkoli zdrojem. Zdroj zná jen jako [ContentAdapter]; historie, Chci vidět, nastavení
  * a výběr zvuku i kvality jsou tady, takže je výměna zdroje nezmění.
  *
- * Zatím chybí, přijde v etapě 3: účet ke zdroji, mezipaměť katalogu a převod titulků do UTF-8.
+ * Zatím chybí převod titulků do UTF-8.
  */
 class DirectBackend(
     private val adapter: ContentAdapter,
@@ -42,6 +47,8 @@ class DirectBackend(
     private val settings: SourceSettingsPort? = null,
     /** Kde se zpracují odpovědi zdroje. Aplikace dá vlákno na pozadí, testy zůstanou u svého. */
     private val work: CoroutineContext = EmptyCoroutineContext,
+    /** null = katalog se neukládá. */
+    private val cache: CatalogCache? = null,
 ) : TvBackend {
     private val caps = adapter.capabilities
 
@@ -74,11 +81,38 @@ class DirectBackend(
         Outcome.Failed(BackendError(ErrorCode.INTERNAL, e.javaClass.simpleName))
     }
 
+    /**
+     * Čerstvou odpověď z mezipaměti vrátí rovnou, jinak se zeptá zdroje. Když neodpoví, poslouží i stará.
+     * Chybu, kterou čekání nespraví (titul zmizel, účet nesedí), stará odpověď nezakryje.
+     */
+    private suspend fun <T> fetch(name: String, type: KSerializer<T>, fresh: Long, worth: (T) -> Boolean = { true }, load: suspend () -> T): Kept<T> {
+        val c = cache ?: return Kept(load(), now())
+        val key = keyOf(name)
+        suspend fun ask() = load().let { if (worth(it)) c.put(key, type, it); Kept(it, now()) }
+        val old = c.get(key, type) ?: return ask()
+        if (now() - old.at in 0 until fresh) return old
+        return try {
+            withTimeoutOrNull(5_000) { ask() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: AdapterError) {
+            if (!e.toBackendError(online).code.retryable) throw e
+            null
+        } ?: old.copy(stale = true)
+    }
+
+    /** Jiná adresa zdroje znamená jiný katalog. */
+    private fun keyOf(name: String) = "${settings?.endpoints?.value}|$name"
+
+    private suspend fun pageOf(q: CatalogQuery, fresh: Long) = fetch("$q", CatalogPage.serializer(), fresh, { it.items.isNotEmpty() }) { adapter.getCatalog(q) }
+    private suspend fun titleOf(id: String) = fetch("title $id", SourceDetail.serializer(), FRESH_MS) { adapter.getTitle(id) }
+    private fun <T> Outcome<Kept<T>>.unpack(): Outcome<T> = when (this) { is Outcome.Ok -> Outcome.Ok(value.value, value.stale); is Outcome.Failed -> this }
+
     private fun failed(code: ErrorCode) = Outcome.Failed(BackendError(code))
     private fun <A, B> Outcome<A>.then(f: (A) -> B): Outcome<B> = when (this) { is Outcome.Ok -> Outcome.Ok(f(value), stale); is Outcome.Failed -> this }
 
     private fun show(card: TitleCard): TitleCard { seen[card.id.raw] = card; return card.with(store.state.value) }
-    private suspend fun cardOf(id: String): TitleCard = seen[id] ?: store.state.value.cardOf(id) ?: adapter.getTitle(id).let { it.title.toCard(it.seasonCount()) }
+    private suspend fun cardOf(id: String): TitleCard = seen[id] ?: store.state.value.cardOf(id) ?: titleOf(id).value.let { it.title.toCard(it.seasonCount()) }
     private fun SourceDetail.seasonCount() = seasons.size.takeIf { it > 0 }
     private fun SourceDetail.episodes() = seasons.sortedBy { it.number }.flatMap { s -> s.episodes.sortedBy { it.episode } }
 
@@ -91,6 +125,9 @@ class DirectBackend(
         ShelfDef("new-movies", "Nově přidané filmy", ShelfLayout.POSTER, SelectAction.OPEN_DETAIL, remote = CatalogQuery(SourceType.MOVIE, 1, 20, sort = CatalogSort.ADDED)),
         ShelfDef("watchlist", "Chci vidět", ShelfLayout.POSTER, SelectAction.OPEN_DETAIL, local = { s -> s.watchlist.map { it.toCard().with(s) } }),
         ShelfDef("new-series", "Nově přidané seriály", ShelfLayout.POSTER, SelectAction.OPEN_DETAIL, remote = CatalogQuery(SourceType.SERIES, 1, 20, sort = CatalogSort.ADDED)),
+    ) + listOfNotNull(
+        // Poslední, protože se podle historie objeví až časem a nesmí odsunout řady pod sebou.
+        ShelfDef(FOR_YOU, "Doporučeno pro vás", ShelfLayout.POSTER, SelectAction.OPEN_DETAIL).takeIf { caps.genre },
     )
 
     override val catalog = object : CatalogPort {
@@ -99,19 +136,39 @@ class DirectBackend(
         override fun home(): Flow<List<Shelf>> = channelFlow {
             // Karty ze zdroje bez místních údajů. Ty se doplní až při výstupu, takže se změna projeví bez nového dotazu.
             val remote = MutableStateFlow<Map<String, Outcome<List<TitleCard>>>>(emptyMap())
+            fun CatalogPage.cards() = items.distinctBy { it.id }.map { it.toCard() }
             fun load(def: ShelfDef) = launch {
-                remote.update { it - def.id }
-                val result = call { adapter.getCatalog(def.remote!!).items.distinctBy { it.id }.map { it.toCard() } }
-                remote.update { it + (def.id to result) }
+                // Co už je vidět, zůstane po dobu obnovení i po neúspěchu.
+                if (remote.value[def.id] !is Outcome.Ok) {
+                    remote.update { it - def.id }
+                    cache?.get(keyOf("${def.remote}"), CatalogPage.serializer())?.let { old -> remote.update { it + (def.id to Outcome.Ok(old.value.cards())) } }
+                }
+                val result = call { pageOf(def.remote!!, 0) }.unpack().then { it.cards() }
+                remote.update { m -> m + (def.id to ((m[def.id] as? Outcome.Ok)?.takeIf { result is Outcome.Failed }?.copy(stale = true) ?: result)) }
             }
-            shelves.filter { it.remote != null }.forEach { load(it) }
+            val fromSource = shelves.filter { it.remote != null }
+            fromSource.forEach { load(it) }
+            settings?.let { s -> launch { s.endpoints.drop(1).collect { remote.update { m -> m - fromSource.map { it.id }.toSet() }; fromSource.forEach { load(it) } } } }
+            if (caps.genre) launch {
+                store.state.map { it.taste() }.distinctUntilChanged().collectLatest { taste ->
+                    val found = taste?.let { t ->
+                        val q = CatalogQuery(t.type, 1, 60, genre = t.genre, sort = if (caps.sort) CatalogSort.RATING else CatalogSort.ADDED)
+                        // Doporučení je navíc: když se nepovede, řada prostě chybí.
+                        (call { pageOf(q, FRESH_MS) }.unpack() as? Outcome.Ok)?.value?.cards()?.sortedByDescending { it.rating ?: 0.0 }?.map { it.copy(reason = "Protože sledujete žánr ${t.genre}") }
+                    }
+                    remote.update { it + (FOR_YOU to Outcome.Ok(found.orEmpty())) }
+                }
+            }
             launch { retries.collect { id -> shelves.find { it.id == id && it.remote != null }?.let { load(it) } } }
             combine(remote, store.state) { loaded, local ->
                 shelves.map { def ->
                     val content = when (val r = if (def.local != null) Outcome.Ok(def.local.invoke(local)) else loaded[def.id]) {
                         null -> ShelfContent.Loading
                         is Outcome.Failed -> ShelfContent.Failed(r.error)
-                        is Outcome.Ok -> if (r.value.isEmpty()) ShelfContent.Empty else ShelfContent.Ready(r.value.map { seen[it.id.raw] = it; it.with(local) })
+                        is Outcome.Ok -> {
+                            val items = if (def.id == FOR_YOU) r.value.filterNot { local.knows(it.id.raw) }.take(20) else r.value
+                            if (items.isEmpty()) ShelfContent.Empty else ShelfContent.Ready(items.map { seen[it.id.raw] = it; it.with(local) }, r.stale)
+                        }
                     }
                     Shelf(def.id, def.title, def.layout, def.onSelect, content)
                 }
@@ -121,7 +178,7 @@ class DirectBackend(
         override suspend fun retryShelf(id: String) = retries.emit(id)
 
         override suspend fun genres(kind: TitleKind): Outcome<List<Genre>> =
-            if (!caps.genre) failed(ErrorCode.UNSUPPORTED) else call { adapter.getGenres(kind.toSource()).map { Genre(it, it) } }
+            if (!caps.genre) failed(ErrorCode.UNSUPPORTED) else call { fetch("genres $kind", ListSerializer(String.serializer()), DAY_MS, { it.isNotEmpty() }) { adapter.getGenres(kind.toSource()) } }.unpack().then { l -> l.map { Genre(it, it) } }
 
         override suspend fun browse(query: BrowseQuery, after: Cursor?): Outcome<Page<TitleCard>> {
             val f = query.filter
@@ -129,17 +186,17 @@ class DirectBackend(
             if (!supported || (query.sort != BrowseSort.RecentlyAdded && !caps.sort)) return failed(ErrorCode.UNSUPPORTED)
             val page = after?.raw?.toIntOrNull() ?: 1
             return call {
-                adapter.getCatalog(CatalogQuery(
+                pageOf(CatalogQuery(
                     query.kind.toSource(), page, 30, (f as? BrowseFilter.InGenre)?.id, (f as? BrowseFilter.Letter)?.letter, (f as? BrowseFilter.Year)?.year,
                     CatalogSort.valueOf(query.sort.field.name), query.sort.direction == SortDirection.DESC,
-                ))
-            }.then { p -> Page(p.items.map { show(it.toCard()) }, if (p.hasNext) Cursor("${page + 1}") else null, p.total) }
+                ), FRESH_MS)
+            }.unpack().then { p -> Page(p.items.map { show(it.toCard()) }, if (p.hasNext) Cursor("${page + 1}") else null, p.total) }
         }
 
         override suspend fun search(text: String): Outcome<List<TitleCard>> =
             if (text.isBlank()) Outcome.Ok(emptyList()) else call { adapter.search(text.trim()) }.then { l -> l.map { show(it.toCard()) } }
 
-        override suspend fun detail(id: TitleId): Outcome<TitleDetail> = call { adapter.getTitle(id.raw) }.then { d ->
+        override suspend fun detail(id: TitleId): Outcome<TitleDetail> = call { titleOf(id.raw) }.unpack().then { d ->
             // Po dokoukání se další díl nemusel podařit zjistit, teď už je seznam po ruce.
             store.state.value.upNext[id.raw]?.takeIf { it.pending }?.let { done ->
                 (following(d, done.card.season, done.card.number) as? Next.Known)?.let { n -> store.update { it.resolved(id.raw, done.card.id, n.card?.toStored()) } }
@@ -155,7 +212,7 @@ class DirectBackend(
         override suspend fun similar(id: TitleId): Outcome<List<TitleCard>> =
             if (!caps.similar) failed(ErrorCode.UNSUPPORTED) else call { adapter.getSimilar(id.raw) }.then { l -> l.distinctBy { it.id }.map { show(it.toCard()) } }
 
-        override suspend fun clearCache() = seen.clear()
+        override suspend fun clearCache() { seen.clear(); withContext(work) { cache?.clear() } }
     }
 
     private fun TitleKind.toSource() = if (this == TitleKind.SERIES) SourceType.SERIES else SourceType.MOVIE
@@ -269,7 +326,7 @@ class DirectBackend(
         private suspend fun nextOf(card: TitleCard): Next {
             val ref = card.episode ?: return Next.Known(null)
             return try {
-                following(adapter.getTitle(ref.seriesId.raw), ref.season, ref.number).also { n -> (n as? Next.Known)?.card?.let { seen[it.id.raw] = it } }
+                following(titleOf(ref.seriesId.raw).value, ref.season, ref.number).also { n -> (n as? Next.Known)?.card?.let { seen[it.id.raw] = it } }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -329,6 +386,10 @@ class DirectBackend(
 
 /** Jak dlouho smí připravený stream čekat na zjištění dalšího dílu. */
 private const val NEXT_WAIT_MS = 2_000L
+/** Do té doby se zdroje na totéž neptáme znovu. */
+private const val FRESH_MS = 10 * 60_000L
+private const val DAY_MS = 24 * 3_600_000L
+private const val FOR_YOU = "for-you"
 
 internal fun AdapterError.toBackendError(online: () -> Boolean): BackendError {
     val shown = when (code) {

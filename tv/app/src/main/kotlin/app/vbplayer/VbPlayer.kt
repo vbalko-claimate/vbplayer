@@ -20,8 +20,10 @@ class VbPlayer : Application() {
         VbLog.init(File(filesDir, "logs"))
         VbLog.i("App", "VBPlayer started")
         // Historie a účet se čtou z disku. Než systém vytvoří okno, ať je hotovo co nejvíc.
-        scope.launch(Dispatchers.IO) { backend }
+        scope.launch(Dispatchers.IO) { val library = backend.library; homeRow?.follow(library) }
     }
+
+    internal val homeRow by lazy { WatchNext.on(this) }
 
     val backend: TvBackend by lazy { createBackend(applicationContext, LocalStore(File(filesDir, "local.json"), scope), ::online) }
 

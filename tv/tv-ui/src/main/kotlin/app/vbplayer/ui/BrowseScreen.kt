@@ -78,6 +78,8 @@ internal class BrowseMemory(val kind: TitleKind) {
     var items by mutableStateOf<List<TitleCard>>(emptyList())
     var next by mutableStateOf<Cursor?>(null)
     var error by mutableStateOf<ErrorCode?>(null)
+    /** Zdroj neodpověděl, tohle je uložený seznam. */
+    var stale by mutableStateOf(false)
     var genres by mutableStateOf<List<Genre>>(emptyList())
     var last: TitleId? = null
     val grid = LazyGridState()
@@ -115,7 +117,7 @@ internal fun facetLabel(facet: Facet, m: BrowseMemory): String = when (val f = m
     BrowseFilter.All -> "Podle roku".takeIf { facet == Facet.YEAR && m.query.sort == BrowseSort.ByYear }
 } ?: facet.idle
 
-private class Option(val label: String, val selected: Boolean, val pick: () -> Unit)
+internal class Option(val label: String, val selected: Boolean, val pick: () -> Unit)
 
 private fun optionsOf(facet: Facet, m: BrowseMemory, canSort: Boolean): List<Option> {
     val now = m.query.filter
@@ -167,7 +169,7 @@ internal fun BrowseScreen(m: BrowseMemory, backend: TvBackend, onOpen: (TitleCar
         when (val o = backend.catalog.browse(q, after)) {
             is Outcome.Ok -> {
                 m.items = (if (after == null) o.value.items else m.items + o.value.items).distinctBy { it.id.raw }
-                m.next = o.value.next; m.error = null; m.loaded = q
+                m.next = o.value.next; m.error = null; m.stale = o.stale; m.loaded = q
             }
             is Outcome.Failed -> m.error = o.error.code
         }
@@ -202,7 +204,10 @@ internal fun BrowseScreen(m: BrowseMemory, backend: TvBackend, onOpen: (TitleCar
         PosterGrid(m.grid, onLeave = { at = -1 }) {
             item("head", { GridItemSpan(maxLineSpan) }) {
                 Column {
-                    Line(if (m.kind == TitleKind.MOVIE) "Filmy" else "Seriály", Vb.t28)
+                    Row(Modifier, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+                        Line(if (m.kind == TitleKind.MOVIE) "Filmy" else "Seriály", Vb.t28)
+                        if (m.stale) Line(STALE, Vb.t14)
+                    }
                     if (canSort || facets.isNotEmpty()) Row(Modifier.padding(top = 16.dp).onFocusChanged { if (it.hasFocus) at = -1 }.focusRequester(chips).focusRestorer().focusGroup(), Arrangement.spacedBy(8.dp)) {
                         if (canSort) SORTS.forEach { (sort, label) -> Pill(label, selected = m.query.sort == sort) { m.sortBy(sort) } }
                         facets.forEach { f ->
@@ -283,7 +288,9 @@ internal fun BoxScope.Strip(modifier: Modifier, height: Dp = 96.dp, content: @Co
 /** Nabídka vpravo. Film nebo seznam je vedle ní dál vidět, Zpět ji zavře beze změny. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun BoxScope.PickPanel(title: String, note: String?, options: List<Option>, columns: Int, onClose: () -> Unit) {
+internal fun BoxScope.PickPanel(title: String, note: String?, options: List<Option>, columns: Int, onDone: () -> Unit) {
+    var leaving by remember { mutableStateOf(false) }
+    val onClose = { leaving = true; onDone() }
     val start = options.indexOfFirst { it.selected }.coerceAtLeast(0)
     val focus = remember { FocusRequester() }
     val grid = rememberLazyGridState(start)
@@ -294,7 +301,7 @@ private fun BoxScope.PickPanel(title: String, note: String?, options: List<Optio
     LaunchedEffect(options.size) { focus.requestWhenReady() }
     Column(
         Modifier.align(Alignment.CenterEnd).width(480.dp).fillMaxHeight().background(Vb.bg.copy(alpha = .96f))
-            .modal().padding(start = 24.dp, end = Vb.edge, top = Vb.top),
+            .modal { leaving }.padding(start = 24.dp, end = Vb.edge, top = Vb.top),
     ) {
         Line(title, Vb.t28, Modifier.padding(bottom = 14.dp))
         note?.let { Line(it, Vb.t16, Modifier.padding(bottom = 10.dp)) }

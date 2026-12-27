@@ -1,7 +1,13 @@
 package app.vbplayer.ui
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.speech.RecognizerIntent
 import android.view.KeyCharacterMap
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -45,6 +51,7 @@ import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import app.vbplayer.contract.BrowseQuery
@@ -68,12 +75,28 @@ internal class SearchMemory {
 
 private val KEYS = (('a'..'z') + ('0'..'9')).chunked(6)
 private const val LONGEST = 30
+private const val TV_SEARCH = "com.google.android.katniss"
 
 /** Znak ze skutečné klávesnice, [accent] je háček nebo čárka stisknutá před ním. null = nic k psaní. */
 internal fun typedChar(accent: Int, code: Int, join: (Int, Int) -> Int = KeyCharacterMap::getDeadChar): Char? {
     val joined = if (accent != 0 && Character.isLetter(code)) join(accent, code) else 0
     return (if (joined != 0) joined else code).toChar().takeIf { it.isLetterOrDigit() || it == ' ' }
 }
+
+/** null = televize řeč nerozpozná. Rozpoznávačů bývá víc, ten z hledání televize umí poslouchat ovladač. */
+private fun voiceIntent(packages: PackageManager): Intent? {
+    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+    val found = packages.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY).map { it.activityInfo }.ifEmpty { return null }
+    val chosen = found.firstOrNull { it.packageName == TV_SEARCH } ?: found.first()
+    return intent.setClassName(chosen.packageName, chosen.name)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "cs-CZ")
+        .putExtra(RecognizerIntent.EXTRA_PROMPT, "Řekněte název filmu nebo seriálu")
+}
+
+/** První návrh rozpoznání tak, jak by ho divák napsal. null = nic nezaznělo. */
+internal fun spokenQuery(heard: List<String>?): String? =
+    heard?.firstOrNull()?.lowercase()?.replace(Regex("[^\\p{L}\\p{N}]+"), " ")?.trim()?.take(LONGEST)?.trim()?.takeIf { it.isNotEmpty() }
 
 /** Klávesnice vlevo, výsledky celou dobu vidět vpravo. Systémová klávesnice by je překryla. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -100,6 +123,12 @@ internal fun SearchScreen(m: SearchMemory, backend: TvBackend, onOpen: (TitleCar
             is Outcome.Failed -> { m.results = emptyList(); m.answered = null; error = o.error.code }
         }
         loading = false
+    }
+    // Mluví se do ovladače, rozpoznání dělá televize sama.
+    val context = LocalContext.current
+    val voice = remember { voiceIntent(context.packageManager) }
+    val listen = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        spokenQuery(r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS))?.let { m.query = it }
     }
     // Při psaní maže Zpět poslední písmeno, na prázdném poli vede na lištu.
     BackHandler(enabled = typing && m.query.isNotEmpty()) { m.query = m.query.dropLast(1) }
@@ -128,6 +157,7 @@ internal fun SearchScreen(m: SearchMemory, backend: TvBackend, onOpen: (TitleCar
             }
             Box(Modifier.fillMaxWidth().height(2.dp).background(Vb.ink2))
             Row(Modifier.padding(top = 14.dp, bottom = 12.dp), Arrangement.spacedBy(6.dp)) {
+                if (voice != null) Cell("Hlasem", false, Modifier.weight(1f)) { try { listen.launch(voice) } catch (_: ActivityNotFoundException) { /* rozpoznávání mezitím zmizelo */ } }
                 Cell("Mezera", false, Modifier.weight(1f)) { if (m.query.isNotEmpty() && !m.query.endsWith(" ") && m.query.length < LONGEST) m.query += " " }
                 Cell("Smazat", false, Modifier.weight(1f)) { m.query = m.query.dropLast(1) }
             }

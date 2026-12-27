@@ -46,7 +46,7 @@ Soubor mkv nebo webm s rejstříkem jen na konci se před startem stahoval celý
 **Tady se rozhodne,** zda stačí přehrávání bez překódování.
 
 ### 3. Skutečný zdroj
-Obecný `:backend-direct` (zbývá mezipaměť, převod titulků do UTF-8 a účet v Android Keystore) a `:backend-sosac` jako adaptér: čtení JSON API zdroje a resolve přehrávání.
+Obecný `:backend-direct` (mezipaměť katalogu hotová, zbývá převod titulků do UTF-8) a `:backend-sosac` jako adaptér: čtení JSON API zdroje a resolve přehrávání.
 **Hotovo, když** projde stejnými testy jako `:backend-fake`, při odpojeném zdroji jde katalog procházet z cache a přidání adaptéru nezměnilo nic v `:tv-ui`, `:contract` ani `:backend-direct` a v `:app` jen výběr zdroje.
 
 ### 4. Obrazovky

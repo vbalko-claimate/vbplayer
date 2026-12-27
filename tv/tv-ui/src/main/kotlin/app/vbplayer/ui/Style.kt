@@ -45,7 +45,7 @@ internal object Vb {
     val surface2 = Color(0xFF242428)
     val ink = Color(0xFFF5F5F7)
     val ink2 = Color(0xFFBDBDC5)
-    val accent = Color(0xFFFF5A36)
+    val accent get() = Look.accent.color
     val good = Color(0xFF30D158)
     val mid = Color(0xFFFFD60A)
     val onInk = Color(0xFF0A0A0A)

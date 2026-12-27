@@ -1,5 +1,6 @@
 package app.vbplayer.ui
 
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -10,6 +11,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,11 +22,17 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleStartEffect
+import app.vbplayer.contract.Outcome
+import app.vbplayer.contract.ShelfContent
 import app.vbplayer.contract.StartAt
 import app.vbplayer.contract.TitleCard
+import app.vbplayer.contract.TitleId
 import app.vbplayer.contract.TitleKind
 import app.vbplayer.contract.TvBackend
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -32,14 +40,19 @@ import kotlinx.coroutines.launch
  * OK na plakátu otevře detail, na rozkoukaném rovnou hraje.
  */
 @Composable
-fun VbPlayerApp(backend: TvBackend, online: () -> Boolean) = AnyScreen { Screens(backend, online) }
+fun VbPlayerApp(backend: TvBackend, online: () -> Boolean, homeRow: HomeRow? = null, wanted: MutableStateFlow<TitleId?> = remember { MutableStateFlow(null) }) {
+    val context = LocalContext.current
+    remember { Look.apply { load(context) } }
+    AnyScreen { Screens(backend, online, homeRow, wanted) }
+}
 
 @Composable
-private fun Screens(backend: TvBackend, online: () -> Boolean) {
+private fun Screens(backend: TvBackend, online: () -> Boolean, homeRow: HomeRow?, wanted: MutableStateFlow<TitleId?>) {
     // Sbírá se i pod přehrávačem, aby Domů po návratu nic nenačítalo a fokus se měl kam vrátit.
     val shelves by remember(backend) { backend.catalog.home() }.collectAsState(emptyList())
     val memory = remember { HomeMemory() }
-    val subtitles = remember { SubtitleMemory() }
+    val player = remember { PlayerMemory() }
+    val prefs by backend.preferences.playback.collectAsState()
     val scope = rememberCoroutineScope()
     var section by remember { mutableStateOf(Section.HOME) }
     var playing by remember { mutableStateOf<Pair<TitleCard, StartAt>?>(null) }
@@ -66,8 +79,27 @@ private fun Screens(backend: TvBackend, online: () -> Boolean) {
         }
     }
 
-    val play: (TitleCard, StartAt) -> Unit = { card, start -> playing = card to start }
+    val play: (TitleCard, StartAt) -> Unit = { card, start -> player.speed = 1f; player.autoRuns = 0; playing = card to start }
     val open: (TitleCard) -> Unit = { details += DetailMemory(it) }
+
+    // Titul vybraný na domovské obrazovce televize se rovnou pustí. Co už rozkoukané není, to se jen otevře.
+    LaunchedEffect(wanted) {
+        wanted.collect { id ->
+            if (id == null) return@collect
+            wanted.value = null
+            if (playing?.first?.id == id) return@collect
+            val card = (backend.library.library().first() as? Outcome.Ok)?.value?.inProgress?.find { it.id == id }
+            if (card != null) play(card, StartAt.RESUME) else (backend.catalog.detail(id) as? Outcome.Ok)?.let { playing = null; open(it.value.card) }
+        }
+    }
+
+    // Televize aplikaci nechává v paměti celé dny. Po návratu se proto Domů obnoví, vidět zůstane to, co tam bylo.
+    var refreshed by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    LifecycleStartEffect(Unit) {
+        val old = SystemClock.elapsedRealtime() - refreshed > 30 * 60_000L || shelves.any { (it.content as? ShelfContent.Ready)?.stale == true }
+        if (old) { refreshed = SystemClock.elapsedRealtime(); shelves.forEach { scope.launch { backend.catalog.retryShelf(it.id) } } }
+        onStopOrDispose { }
+    }
 
     // Zpět z obsahu otevře lištu, z lišty vede ven z aplikace. Obrazovky nepřepíná.
     val rail = remember { FocusRequester() }
@@ -78,7 +110,10 @@ private fun Screens(backend: TvBackend, online: () -> Boolean) {
     Box(Modifier.fillMaxSize().background(Vb.bg)) {
         val now = playing
         val detail = details.lastOrNull()
-        if (now != null) key(now.first.id) { PlayerScreen(backend.playback, now.first, now.second, online, subtitles, onNext = { play(it, StartAt.RESUME) }) { playing = null } }
+        if (now != null) key(now.first.id) { PlayerScreen(backend.playback, now.first, now.second, online, player, prefs.autoplayNext, onNext = { card, auto ->
+            player.autoRuns = if (auto) player.autoRuns + 1 else 0
+            playing = card to StartAt.RESUME
+        }) { playing = null } }
         else if (detail != null) key(detail) { DetailScreen(detail, backend, play, open) { details.removeAt(details.lastIndex) } }
         else {
             Box(Modifier.fillMaxSize().focusRequester(content).focusRestorer().focusGroup()) {
@@ -88,7 +123,7 @@ private fun Screens(backend: TvBackend, online: () -> Boolean) {
                     Section.SERIES -> BrowseScreen(series, backend, open)
                     Section.WATCHLIST -> WatchlistScreen(watchlist, backend, open) { section = Section.MOVIES }
                     Section.SEARCH -> SearchScreen(search, backend, open)
-                    Section.SETTINGS -> SettingsScreen(backend.sourceSettings, ota, onUpdateFound = { updateOffer = it })
+                    Section.SETTINGS -> SettingsScreen(backend, homeRow, ota, onUpdateFound = { updateOffer = it })
                     Section.DIAGNOSTICS -> DiagnosticsScreen()
                     Section.ACCOUNT -> AccountScreen(backend.session)
                 }

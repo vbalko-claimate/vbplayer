@@ -148,9 +148,9 @@ internal fun Modifier.press(onHold: (() -> Unit)? = null, onClick: () -> Unit): 
 internal fun Modifier.tap(onClick: () -> Unit): Modifier =
     focusProperties { canFocus = false }.pointerHoverIcon(PointerIcon.Hand).clickable(interactionSource = null, indication = null, onClick = onClick)
 
-/** Okno přes obsah: klik do něj nepropadne a šipky z něj nevyjedou. */
-internal fun Modifier.modal(): Modifier =
-    pointerInput(Unit) { detectTapGestures { } }.focusProperties { onExit = { cancelFocusChange() } }.focusGroup()
+/** Okno přes obsah: klik do něj nepropadne a šipky z něj nevyjedou. Ven pustí výběr, až když se [leaving] zavírá. */
+internal fun Modifier.modal(leaving: () -> Boolean = { false }): Modifier =
+    pointerInput(Unit) { detectTapGestures { } }.focusProperties { onExit = { if (!leaving()) cancelFocusChange() } }.focusGroup()
 
 /** Prvek existuje až po rozvržení, proto se to zkouší několik snímků. false = nepovedlo se. */
 internal suspend fun FocusRequester.requestWhenReady(): Boolean {
