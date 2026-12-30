@@ -97,6 +97,8 @@ enum class SubtitleFormat(val mimeType: String) { SRT("application/x-subrip"), V
 
 enum class AdapterErrorCode {
     NOT_FOUND, UPSTREAM_UNAVAILABLE, AUTH_FAILED, SESSION_EXPIRED, SOURCE_ACCESS_DENIED,
+    /** Přihlášení platí, ale účtu skončilo předplatné, bez kterého zdroj tenhle obsah nepustí. */
+    SUBSCRIPTION_EXPIRED,
     RESOLVE_FAILED, RATE_LIMITED, INVALID_RESPONSE, CONFIGURATION_ERROR,
 }
 

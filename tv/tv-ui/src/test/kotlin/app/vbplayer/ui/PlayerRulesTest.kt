@@ -1,8 +1,10 @@
 package app.vbplayer.ui
 
 import app.vbplayer.contract.*
+import app.vbplayer.contract.ErrorCode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlayerRulesTest {
@@ -112,5 +114,11 @@ class PlayerRulesTest {
     @Test fun `z reci se hleda jen nazev`() {
         assertEquals("pán prstenů 2", spokenQuery(listOf("Pán prstenů, 2.", "jiný návrh")))
         assertEquals(listOf(null, null, null), listOf(null, emptyList(), listOf(" ?")).map(::spokenQuery))
+    }
+
+    @Test fun `prihlasenemu se pri selhani videa pripomene predplatne`() {
+        assertTrue("předplatné" in playbackMessage(ErrorCode.SERVICE_DOWN, signedIn = true).second)
+        assertEquals(messageFor(ErrorCode.SERVICE_DOWN), playbackMessage(ErrorCode.SERVICE_DOWN, signedIn = false))
+        assertEquals(messageFor(ErrorCode.OFFLINE), playbackMessage(ErrorCode.OFFLINE, signedIn = true))
     }
 }

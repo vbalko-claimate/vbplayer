@@ -166,7 +166,7 @@ test('Přehrávání: report se propíše do pokračování, dokoukání posune 
   assert.equal(val(await b.playback.open('s1e3-8', 'RESUME')).next, null);
 });
 test('Přehrávání: chyby zdroje mají vlastní kódy', all, async () => {
-  for (const [sc, c, retry] of [['nostream', 'NO_STREAM', false], ['denied', 'SOURCE_DENIED', false], ['limited', 'RATE_LIMITED', true], ['auth', 'AUTH_REQUIRED', false], ['authfail', 'AUTH_FAILED', false]]) {
+  for (const [sc, c, retry] of [['nostream', 'NO_STREAM', false], ['denied', 'SOURCE_DENIED', false], ['unpaid', 'SUBSCRIPTION_ENDED', false], ['limited', 'RATE_LIMITED', true], ['auth', 'AUTH_REQUIRED', false], ['authfail', 'AUTH_FAILED', false]]) {
     const b = await make(sc), o = await b.playback.open('m1', 'RESUME'); assert.equal(o.error.code, c); assert.equal(o.error.retryable, retry); assert.equal(o.error.retryAfterMs > 0, c === 'RATE_LIMITED');
     val(await b.catalog.detail('m1')); assert.equal(b.session.state.value.type, 'Guest'); // procházet jde dál
   }
@@ -199,7 +199,7 @@ test('Účet: po přihlášení jde přehrát to, co ho vyžadovalo; odhlášen�
 });
 test('Chyby: kódy i možnost opakování odpovídají Kotlinu', all, async () => {
   const codes = Object.fromEntries([...kt.matchAll(/^    ([A-Z_]+)\((true|false)\)/gm)].map((m) => [m[1], m[2] === 'true']));
-  assert.deepEqual(codes, MockBackend.ERRORS); assert.equal(Object.keys(codes).length, 11); assert.deepEqual(Object.keys(codes), Object.keys(MockBackend.ERRORS));
+  assert.deepEqual(codes, MockBackend.ERRORS); assert.equal(Object.keys(codes).length, 12); assert.deepEqual(Object.keys(codes), Object.keys(MockBackend.ERRORS));
 });
 test('Řazení: názvy, pole a směr odpovídají Kotlinu', all, async () => {
   assert.deepEqual(Object.fromEntries([...kt.matchAll(/^    (\w+)\(SortField\.(\w+), SortDirection\.(\w+)\)/gm)].map((m) => [m[1], [m[2], m[3]]])), MockBackend.SORTS);

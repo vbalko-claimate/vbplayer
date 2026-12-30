@@ -55,6 +55,7 @@ Přihlašovací údaje ke zdroji se ukládají šifrovaně přes Android Keystor
 - Aplikace mluví přímo s JSON API zdroje a s resolvem přehrávání. Žádný domácí server ani párování telefonem neexistuje.
 - Bez účtu funguje veřejný katalog a volně dostupné streamy; účet ke zdroji je volitelný pro obsah, který ho vyžaduje (`AUTH_REQUIRED`).
 - `SessionState` je `Guest` nebo `SignedIn(displayName)`. Špatné údaje vrátí `AUTH_FAILED`, odmítnutý účet `SOURCE_DENIED`.
+- Skončené předplatné hlásí adaptér jako `SUBSCRIPTION_EXPIRED`, rozhraní dostane `SUBSCRIPTION_ENDED`. Musí ho rozlišit od špatného hesla i od výpadku. Když to zdroj nepozná, přehrávač přihlášenému divákovi předplatné aspoň připomene.
 - Výzva `AUTH_REQUIRED` vede rovnou na přihlášení a po něm se akce sama zopakuje. Účet jde spravovat i z Nastavení.
 - Knihovna (`LibraryPort`) a odhlášení fungují i bez sítě a při výpadku zdroje. Domů bez sítě ukáže důvod, Můj seznam jde otevřít dál.
 - `clearHistory` nechá Chci vidět, `clearCache` se knihovny netýká.
@@ -71,6 +72,7 @@ Přihlašovací údaje ke zdroji se ukládají šifrovaně přes Android Keystor
 | `AUTH_REQUIRED` | ne | vyzve k přihlášení ke zdroji a vrátí se zpět |
 | `AUTH_FAILED` | ne | zpráva u přihlášení, údaje se dají opravit |
 | `SOURCE_DENIED` | ne | vysvětlí, že zdroj odmítl účet |
+| `SUBSCRIPTION_ENDED` | ne | řekne, že skončilo předplatné, a pošle na web zdroje |
 | `NOT_FOUND`, `NO_STREAM` | ne | vysvětlí a nechá ostatní obsah funkční |
 | `UNSUPPORTED` | ne | nemá nastat, prvek měl být skrytý |
 | `INTERNAL` | ano | obecná zpráva, zápis do logu |

@@ -102,7 +102,7 @@ private class Choice(val label: String, val selected: Boolean, val section: Stri
 
 @OptIn(UnstableApi::class)
 @Composable
-internal fun PlayerScreen(port: PlaybackPort, title: TitleCard, start: StartAt, online: () -> Boolean, memory: PlayerMemory, autoplay: Boolean, onNext: (card: TitleCard, auto: Boolean) -> Unit, onExit: () -> Unit) {
+internal fun PlayerScreen(port: PlaybackPort, title: TitleCard, start: StartAt, online: () -> Boolean, memory: PlayerMemory, autoplay: Boolean, signedIn: Boolean, onNext: (card: TitleCard, auto: Boolean) -> Unit, onExit: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val follow by rememberUpdatedState(onNext)
@@ -152,7 +152,7 @@ internal fun PlayerScreen(port: PlaybackPort, title: TitleCard, start: StartAt, 
             else -> onExit()
         }
     }
-    c.error?.let { Box(Modifier.fillMaxSize().background(Vb.bg)) { BackButton(onExit); ErrorState(it, c::retry) }; return }
+    c.error?.let { Box(Modifier.fillMaxSize().background(Vb.bg)) { BackButton(onExit); ErrorState(it, playbackMessage(it, signedIn), c::retry) }; return }
 
     // Stisky a posun se sledují mimo skládání, držená šipka by jinak překreslovala celý přehrávač.
     LaunchedEffect(c) {

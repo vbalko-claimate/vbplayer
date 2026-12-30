@@ -192,6 +192,7 @@ class DirectBackendTest {
         val src = Source(); val b = backend(src)
         src.fail = AdapterErrorCode.SESSION_EXPIRED; assertEquals(ErrorCode.AUTH_REQUIRED, b.catalog.detail(TitleId("m")).code())
         src.fail = AdapterErrorCode.RESOLVE_FAILED; assertEquals(ErrorCode.NO_STREAM, b.playback.open(TitleId("m"), StartAt.RESUME).code())
+        src.fail = AdapterErrorCode.SUBSCRIPTION_EXPIRED; assertEquals(ErrorCode.SUBSCRIPTION_ENDED, b.playback.open(TitleId("m"), StartAt.RESUME).code())
         src.fail = null; src.crash = IllegalStateException("https://example.test/?token=tajne")
         val e = (b.catalog.search("film") as Outcome.Failed).error
         assertEquals(ErrorCode.INTERNAL, e.code); assertFalse(e.diagnostic!!.contains("tajne"))

@@ -6,7 +6,7 @@
   const MIN = 60000;
   const ok = (value, stale = false) => ({ ok: true, value, stale });
   // kód → jde zkusit znovu; stejné pořadí a hodnoty jako ErrorCode v Kotlinu
-  const ERRORS = { OFFLINE: true, TIMEOUT: true, SERVICE_DOWN: true, AUTH_REQUIRED: false, AUTH_FAILED: false, SOURCE_DENIED: false, NOT_FOUND: false, NO_STREAM: false, RATE_LIMITED: true, UNSUPPORTED: false, INTERNAL: true };
+  const ERRORS = { OFFLINE: true, TIMEOUT: true, SERVICE_DOWN: true, AUTH_REQUIRED: false, AUTH_FAILED: false, SOURCE_DENIED: false, SUBSCRIPTION_ENDED: false, NOT_FOUND: false, NO_STREAM: false, RATE_LIMITED: true, UNSUPPORTED: false, INTERNAL: true };
   const err = (code) => ({ code, retryable: ERRORS[code], diagnostic: 'mock', retryAfterMs: code === 'RATE_LIMITED' ? 5000 : null });
   const fail = (code) => ({ ok: false, error: err(code) });
   const fold = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -209,7 +209,7 @@ Spis Meridian|2026|1|8|49|desert|crime,thriller|7.2|Archivářka najde vlastní 
       },
       playback: {
         open: (id, start) => net(650, () => {
-          const t = find(id); if (!t) return fail('NOT_FOUND'); const refuse = { nostream: 'NO_STREAM', denied: 'SOURCE_DENIED', limited: 'RATE_LIMITED', auth: session.value.type === 'Guest' && 'AUTH_REQUIRED', authfail: 'AUTH_FAILED' }[scenario]; if (refuse) return fail(refuse); if (t.kind === 'SERIES') return fail('NO_STREAM');
+          const t = find(id); if (!t) return fail('NOT_FOUND'); const refuse = { nostream: 'NO_STREAM', denied: 'SOURCE_DENIED', unpaid: 'SUBSCRIPTION_ENDED', limited: 'RATE_LIMITED', auth: session.value.type === 'Guest' && 'AUTH_REQUIRED', authfail: 'AUTH_FAILED' }[scenario]; if (refuse) return fail(refuse); if (t.kind === 'SERIES') return fail('NO_STREAM');
           const pos = start === 'RESUME' && t.progress.type === 'Partial' ? t.progress.positionMs : 0, urls = {}, s = makeSession('p' + (++seq), t, pos, null, urls);
           sessions.set(s.id, { t, urls, pos, variantId: s.selectedVariantId }); return ok(s);
         }),

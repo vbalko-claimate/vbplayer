@@ -14,11 +14,22 @@ internal fun messageFor(code: ErrorCode): Pair<String, String> = when (code) {
     ErrorCode.AUTH_REQUIRED -> "Nejdřív se přihlaste ke zdroji" to "Tenhle obsah vyžaduje účet ke zdroji."
     ErrorCode.AUTH_FAILED -> "Údaje ke zdroji nesedí" to "Zkontrolujte je v nastavení."
     ErrorCode.SOURCE_DENIED -> "Zdroj odmítl přístup" to "Zkontrolujte svůj účet ke zdroji."
+    ErrorCode.SUBSCRIPTION_ENDED -> "Předplatné u zdroje skončilo" to "Prodlužte si ho na webu zdroje a pak to zkuste znovu."
     ErrorCode.RATE_LIMITED -> "Příliš mnoho dotazů" to "Zkuste to za chvíli."
     ErrorCode.NOT_FOUND -> "Titul už není v nabídce" to ""
     ErrorCode.NO_STREAM -> "Titul teď nejde přehrát" to "Zdroj videa není dostupný. Ostatní tituly fungují."
     ErrorCode.UNSUPPORTED -> "Tuhle funkci zdroj neumí" to ""
     ErrorCode.INTERNAL -> "Něco se pokazilo" to "Zkuste to prosím znovu."
+}
+
+/**
+ * Totéž pro přehrávač. Zdroj často neřekne, proč video nedal, a u přihlášeného diváka to bývá skončeným předplatným.
+ * Jistě to nevíme, proto jen rada.
+ */
+internal fun playbackMessage(code: ErrorCode, signedIn: Boolean): Pair<String, String> = when {
+    signedIn && code in setOf(ErrorCode.NO_STREAM, ErrorCode.SERVICE_DOWN, ErrorCode.SOURCE_DENIED) ->
+        messageFor(code).first to "Pokud se to opakuje i u jiných titulů, zkontrolujte na webu zdroje, jestli vám neskončilo předplatné."
+    else -> messageFor(code)
 }
 
 /** 4:05 nebo 1:04:05 */

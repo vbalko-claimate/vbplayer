@@ -86,9 +86,9 @@ internal fun Pill(label: String, modifier: Modifier = Modifier, selected: Boolea
 
 /** Chyba přes celou obrazovku. Fokus má rovnou tlačítko. */
 @Composable
-internal fun ErrorState(code: ErrorCode, onRetry: () -> Unit) {
+internal fun ErrorState(code: ErrorCode, message: Pair<String, String> = messageFor(code), onRetry: () -> Unit) {
     val focus = remember { FocusRequester() }
-    val (title, hint) = messageFor(code)
+    val (title, hint) = message
     Column(Modifier.padding(start = Vb.left, top = 150.dp, end = Vb.edge)) {
         Line(title, Vb.t28)
         Line(hint, Vb.t16, Modifier.padding(top = 10.dp, bottom = 22.dp), maxLines = 2)

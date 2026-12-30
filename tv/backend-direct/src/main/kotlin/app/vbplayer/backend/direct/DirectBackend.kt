@@ -399,6 +399,7 @@ internal fun AdapterError.toBackendError(online: () -> Boolean): BackendError {
         AdapterErrorCode.AUTH_FAILED -> ErrorCode.AUTH_FAILED
         AdapterErrorCode.SESSION_EXPIRED -> ErrorCode.AUTH_REQUIRED
         AdapterErrorCode.SOURCE_ACCESS_DENIED -> ErrorCode.SOURCE_DENIED
+        AdapterErrorCode.SUBSCRIPTION_EXPIRED -> ErrorCode.SUBSCRIPTION_ENDED
         AdapterErrorCode.RESOLVE_FAILED -> ErrorCode.NO_STREAM
         AdapterErrorCode.RATE_LIMITED -> ErrorCode.RATE_LIMITED
         AdapterErrorCode.CONFIGURATION_ERROR -> ErrorCode.INTERNAL

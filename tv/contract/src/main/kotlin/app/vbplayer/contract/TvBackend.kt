@@ -73,6 +73,7 @@ enum class ErrorCode(val retryable: Boolean) {
     AUTH_REQUIRED(false),         // akce vyžaduje přihlášení ke zdroji
     AUTH_FAILED(false),           // špatné jméno nebo heslo ke zdroji
     SOURCE_DENIED(false),         // zdroj odmítl celý účet
+    SUBSCRIPTION_ENDED(false),    // účet platí, ale skončilo mu předplatné
     NOT_FOUND(false),             // titul zmizel
     NO_STREAM(false),             // titul existuje, nejde přehrát
     RATE_LIMITED(true),           // moc dotazů, zkusit za retryAfterMs

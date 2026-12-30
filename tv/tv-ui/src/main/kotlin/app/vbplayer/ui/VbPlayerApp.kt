@@ -23,6 +23,7 @@ import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleStartEffect
 import app.vbplayer.contract.Outcome
+import app.vbplayer.contract.SessionState
 import app.vbplayer.contract.ShelfContent
 import app.vbplayer.contract.StartAt
 import app.vbplayer.contract.TitleCard
@@ -100,6 +101,8 @@ private fun Screens(backend: TvBackend, online: () -> Boolean, homeRow: HomeRow?
         onStopOrDispose { }
     }
 
+    val account by backend.session.state.collectAsState()
+
     // Zpět z obsahu otevře lištu, z lišty vede ven z aplikace. Obrazovky nepřepíná.
     val rail = remember { FocusRequester() }
     val content = remember { FocusRequester() }
@@ -109,7 +112,7 @@ private fun Screens(backend: TvBackend, online: () -> Boolean, homeRow: HomeRow?
     Box(Modifier.fillMaxSize()) {
         val now = playing
         val detail = details.lastOrNull()
-        if (now != null) key(now.first.id) { PlayerScreen(backend.playback, now.first, now.second, online, player, prefs.autoplayNext, onNext = { card, auto ->
+        if (now != null) key(now.first.id) { PlayerScreen(backend.playback, now.first, now.second, online, player, prefs.autoplayNext, account is SessionState.SignedIn, onNext = { card, auto ->
             player.autoRuns = if (auto) player.autoRuns + 1 else 0
             playing = card to StartAt.RESUME
         }) { playing = null } }
