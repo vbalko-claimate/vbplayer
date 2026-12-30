@@ -197,6 +197,12 @@ test('Účet: po přihlášení jde přehrát to, co ho vyžadovalo; odhlášen�
   await b.session.signOut(); assert.equal(await code(b.playback.open('m1', 'RESUME')), 'AUTH_REQUIRED');
   const bad = await make('authfail'); assert.equal(await code(bad.session.signIn('divak', ['x'])), 'AUTH_FAILED'); assert.equal(bad.session.state.value.type, 'Guest');
 });
+test('Záloha: obnoví smazanou historii, nic neubere a cizí soubor odmítne', all, async () => {
+  const b = await make(), lib = async () => val((await until(b.library.library(), () => true)).at(-1)), before = await lib(), text = val(await b.library.backup());
+  val(await b.library.clearHistory()); val(await b.library.setWatchlisted('m4', true)); val(await b.library.restore(text));
+  const after = await lib(); assert.deepEqual(after.inProgress.map((t) => t.id), before.inProgress.map((t) => t.id)); assert.ok(after.watchlist.some((t) => t.id === 'm4'));
+  for (const bad of ['', '{}', '[]']) assert.equal(await code(b.library.restore(bad)), 'UNSUPPORTED');
+});
 test('Chyby: kódy i možnost opakování odpovídají Kotlinu', all, async () => {
   const codes = Object.fromEntries([...kt.matchAll(/^    ([A-Z_]+)\((true|false)\)/gm)].map((m) => [m[1], m[2] === 'true']));
   assert.deepEqual(codes, MockBackend.ERRORS); assert.equal(Object.keys(codes).length, 12); assert.deepEqual(Object.keys(codes), Object.keys(MockBackend.ERRORS));

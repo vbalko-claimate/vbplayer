@@ -10,6 +10,7 @@ import androidx.media3.common.C
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
+import app.vbplayer.contract.Quality
 import app.vbplayer.contract.languageName
 
 /** Co přechází z titulu na titul, dokud se aplikace neukončí. */
@@ -18,8 +19,17 @@ internal class PlayerMemory {
     var wish by mutableStateOf<SubtitleWish?>(null)
     /** Rychlost platí pro další díl, u jiného titulu se vrátí na 1. */
     var speed by mutableFloatStateOf(1f)
+    /** Kdy přehrávání zastavit, podle [android.os.SystemClock.elapsedRealtime]. Platí i pro další tituly. */
+    var sleepAt by mutableStateOf<Long?>(null)
+    /** Zastavit, až tenhle díl nebo film skončí. */
+    var sleepAfter by mutableStateOf(false)
+    /** Kvalita, na kterou divák přešel kvůli sekání. Platí i pro další díl, jinak by se sekal znovu. */
+    var ceiling: Quality? = null
     /** Kolik dílů za sebou se pustilo samo, aniž divák na cokoli sáhl. */
     var autoRuns by mutableIntStateOf(0)
+
+    /** Divák si pustil jiný titul. */
+    fun fresh(now: Long) { speed = 1f; ceiling = null; autoRuns = 0; sleepAfter = false; if (sleepAt?.let { it <= now } == true) sleepAt = null }
 }
 
 /** language i label null = titulky vypnuté. */

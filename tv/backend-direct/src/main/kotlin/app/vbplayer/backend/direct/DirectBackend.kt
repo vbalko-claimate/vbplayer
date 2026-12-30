@@ -12,6 +12,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flowOn
@@ -31,6 +33,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
 
 /**
  * [TvBackend] nad jakýmkoli zdrojem. Zdroj zná jen jako [ContentAdapter]; historie, Chci vidět, nastavení
@@ -159,6 +162,12 @@ class DirectBackend(
                     remote.update { it + (FOR_YOU to Outcome.Ok(found.orEmpty())) }
                 }
             }
+            launch {
+                // Až po Domů, aby hlídání nezdržovalo start. Znovu s každým obnovením Domů.
+                delay(5_000)
+                lookForEpisodes()
+                retries.conflate().collect { lookForEpisodes() }
+            }
             launch { retries.collect { id -> shelves.find { it.id == id && it.remote != null }?.let { load(it) } } }
             combine(remote, store.state) { loaded, local ->
                 shelves.map { def ->
@@ -174,6 +183,20 @@ class DirectBackend(
                 }
             }.distinctUntilChanged().collect { send(it) }
         }.flowOn(work)
+
+        /** Každého sledovaného seriálu se zeptá nejvýš jednou za půl dne. */
+        private suspend fun lookForEpisodes() {
+            val local = store.state.value
+            val due = local.followed().filter { id -> local.episodes[id]?.let { now() - it.at in 0 until DAY_MS / 2 } != true }.take(40)
+            for (id in due) {
+                when (val o = call { titleOf(id) }) {
+                    is Outcome.Ok -> if (!o.value.stale) store.update { s -> if (id in s.followed()) s.noticed(o.value.value.title, o.value.value.episodes(), now()) else s }
+                    // Výpadek by potkal i ostatní, zkusí se to příště.
+                    is Outcome.Failed -> if (o.error.code.retryable) return
+                }
+                delay(1_000)
+            }
+        }
 
         override suspend fun retryShelf(id: String) = retries.emit(id)
 
@@ -201,6 +224,7 @@ class DirectBackend(
             store.state.value.upNext[id.raw]?.takeIf { it.pending }?.let { done ->
                 (following(d, done.card.season, done.card.number) as? Next.Known)?.let { n -> store.update { it.resolved(id.raw, done.card.id, n.card?.toStored()) } }
             }
+            if (d.title.type == SourceType.SERIES) store.update { s -> if (id.raw in s.followed()) s.noticed(d.title, d.episodes(), s.episodes[id.raw]?.at ?: 0).looked(id.raw) else s }
             val local = store.state.value
             val seasons = d.seasons.sortedBy { it.number }.map { s -> Season(s.number, s.episodes.sortedBy { it.episode }.map { show(it.toCard(d.title)) }) }
             val card = show(d.title.toCard(d.seasonCount()))
@@ -243,6 +267,23 @@ class DirectBackend(
         }
 
         override suspend fun clearHistory(): Outcome<Unit> { store.update { it.copy(watched = emptyMap(), upNext = emptyMap()) }; return Outcome.Ok(Unit) }
+
+        private val json = Json { ignoreUnknownKeys = true }
+
+        override suspend fun backup(): Outcome<String> = call { json.encodeToString(Backup.serializer(), Backup(1, store.state.value.copy(preferences = null))) }
+
+        override suspend fun restore(backup: String): Outcome<Unit> {
+            val data = withContext(work) {
+                runCatching {
+                    json.decodeFromString(Backup.serializer(), backup).takeIf { it.vbplayer == 1 }?.data?.also { d ->
+                        // Karta, kterou by nešlo ukázat, by shodila Domů při každém startu.
+                        (d.watched.values.map { it.card } + d.upNext.values.map { it.card } + d.watchlist).forEach { it.toCard() }
+                    }
+                }.getOrNull()
+            } ?: return failed(ErrorCode.UNSUPPORTED)
+            store.update { it.merged(data) }
+            return Outcome.Ok(Unit)
+        }
     }
 
     // ───────────────────────────── přehrávání
@@ -266,6 +307,7 @@ class DirectBackend(
         override suspend fun open(id: TitleId, start: StartAt): Outcome<PlaybackSession> = call(20_000 + NEXT_WAIT_MS) {
             val card = cardOf(id.raw)
             if (card.kind == TitleKind.SERIES) throw AdapterError(AdapterErrorCode.RESOLVE_FAILED)
+            card.episode?.let { e -> store.update { it.looked(e.seriesId.raw) } }
             // Další díl se hledá souběžně. Když je stream dřív, počká se na něj jen chvíli a doplní se později.
             val lookups = CoroutineScope(currentCoroutineContext() + SupervisorJob())
             val next = lookups.async { nextOf(card) }

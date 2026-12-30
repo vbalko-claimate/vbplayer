@@ -35,7 +35,7 @@ internal class DiagnosticsServer(private val context: Context, private val ports
     private var port = 0
 
     fun start(): DiagnosticsServerInfo? {
-        val socket = bind() ?: return null
+        val socket = bindLocal(ports) ?: return null
         server = socket
         port = socket.localPort
         Thread({
@@ -63,57 +63,36 @@ internal class DiagnosticsServer(private val context: Context, private val ports
         server = null
     }
 
-    private fun bind(): ServerSocket? {
-        for (candidate in ports) {
-            try {
-                return ServerSocket().apply {
-                    reuseAddress = true
-                    bind(InetSocketAddress(candidate), 8)
-                }
-            } catch (_: Exception) { /* zkusit další port */ }
-        }
-        return null
-    }
-
-    private fun localIpv4(): String? = try {
-        NetworkInterface.getNetworkInterfaces().toList()
-            .filter { it.isUp && !it.isLoopback }
-            .flatMap { it.inetAddresses.toList() }
-            .filterIsInstance<Inet4Address>()
-            .firstOrNull { it.isSiteLocalAddress }
-            ?.hostAddress
-    } catch (_: Exception) { null }
-
     private fun handle(client: java.net.Socket) {
         client.soTimeout = 5_000
         val input = BufferedInputStream(client.getInputStream())
         val out = client.getOutputStream()
-        val requestLine = readLine(input) ?: return
+        val requestLine = readHttpLine(input) ?: return
         var contentLength = 0
         while (true) {
-            val line = readLine(input) ?: break
+            val line = readHttpLine(input) ?: break
             if (line.isEmpty()) break
             if (line.startsWith("content-length:", ignoreCase = true)) contentLength = line.substringAfter(':').trim().toIntOrNull() ?: 0
         }
         val parts = requestLine.split(" ")
-        if (parts.size < 2) return respond(out, 400, TEXT, "Bad request")
+        if (parts.size < 2) return respond(out, 400, HTTP_TEXT, "Bad request")
         val method = parts[0]
         val path = parts[1].substringBefore('?')
         val query = parts[1].substringAfter('?', "")
         val prefix = "/d/$token/"
-        if (!path.startsWith(prefix)) return respond(out, 404, TEXT, "Not found")
+        if (!path.startsWith(prefix)) return respond(out, 404, HTTP_TEXT, "Not found")
         val action = path.removePrefix(prefix)
         if (action == "update") {
-            if (method != "POST") return respond(out, 405, TEXT, "Use POST with APK body")
+            if (method != "POST") return respond(out, 405, HTTP_TEXT, "Use POST with APK body")
             if (contentLength <= 10_000 || contentLength > MAX_PUSH_BYTES) {
-                return respond(out, 400, TEXT, "Invalid APK size")
+                return respond(out, 400, HTTP_TEXT, "Invalid APK size")
             }
             client.soTimeout = 60_000
             return receiveApk(input, contentLength, out)
         }
         if (action == "mcp") {
-            if (method == "GET") return respond(out, 405, TEXT, "Use POST for MCP")
-            if (method != "POST") return respond(out, 405, TEXT, "Method not allowed")
+            if (method == "GET") return respond(out, 405, HTTP_TEXT, "Use POST for MCP")
+            if (method != "POST") return respond(out, 405, HTTP_TEXT, "Method not allowed")
             val bytes = if (contentLength > 0) ByteArray(contentLength.coerceAtMost(2_000_000)) else ByteArray(0)
             var read = 0
             while (read < bytes.size) {
@@ -123,20 +102,20 @@ internal class DiagnosticsServer(private val context: Context, private val ports
             }
             return handleMcp(out, String(bytes, 0, read, Charsets.UTF_8))
         }
-        if (method != "GET") return respond(out, 405, TEXT, "Method not allowed")
+        if (method != "GET") return respond(out, 405, HTTP_TEXT, "Method not allowed")
         when (action) {
             "logs", "logs.txt" -> {
                 val lines = query.split("&").firstOrNull { it.startsWith("lines=") }?.substringAfter("lines=")?.toIntOrNull() ?: 1000
                 VbLog.i("DiagServer", "log requested from ${client.inetAddress.hostAddress}")
-                respond(out, 200, TEXT, VbLog.recent(lines.coerceIn(1, 3000)))
+                respond(out, 200, HTTP_TEXT, VbLog.recent(lines.coerceIn(1, 3000)))
             }
-            "status" -> respond(out, 200, JSON, statusJson().toString())
+            "status" -> respond(out, 200, HTTP_JSON, statusJson().toString())
             "apk" -> {
                 val file = File(context.applicationInfo.sourceDir)
-                if (!file.exists()) return respond(out, 404, TEXT, "Not found")
+                if (!file.exists()) return respond(out, 404, HTTP_TEXT, "Not found")
                 respond(out, 200, "application/vnd.android.package-archive", file.readBytes())
             }
-            else -> respond(out, 404, TEXT, "Not found")
+            else -> respond(out, 404, HTTP_TEXT, "Not found")
         }
     }
 
@@ -157,11 +136,11 @@ internal class DiagnosticsServer(private val context: Context, private val ports
         }
         if (received != contentLength.toLong()) {
             file.delete()
-            return respond(out, 400, TEXT, "Incomplete upload")
+            return respond(out, 400, HTTP_TEXT, "Incomplete upload")
         }
         val result = try { ApkInstaller.startInstall(context, file) } catch (e: Exception) { OtaInstall.Failed(e.javaClass.simpleName) }
         VbLog.i("DiagServer", "OTA push ${file.length()} bytes: $result")
-        fun answer(code: Int, body: JSONObject) = respond(out, code, JSON, body.toString())
+        fun answer(code: Int, body: JSONObject) = respond(out, code, HTTP_JSON, body.toString())
         when (result) {
             OtaInstall.Started -> answer(200, JSONObject().put("ok", true).put("bytes", file.length()))
             OtaInstall.NeedsPermission -> answer(409, JSONObject().put("ok", false).put("error", "install permission not granted"))
@@ -185,7 +164,7 @@ internal class DiagnosticsServer(private val context: Context, private val ports
         val request = try {
             JSONObject(body)
         } catch (_: JSONException) {
-            return respond(out, 200, JSON, rpcError(null, -32700, "Parse error").toString())
+            return respond(out, 200, HTTP_JSON, rpcError(null, -32700, "Parse error").toString())
         }
         val method = request.optString("method", "")
         val id = request.opt("id")
@@ -208,7 +187,7 @@ internal class DiagnosticsServer(private val context: Context, private val ports
             "tools/call" -> callTool(id, request.optJSONObject("params") ?: JSONObject())
             else -> rpcError(id, -32601, "Method not found")
         }
-        respond(out, 200, JSON, response.toString())
+        respond(out, 200, HTTP_JSON, response.toString())
     }
 
     private fun toolsJson(): JSONArray = JSONArray().apply {
@@ -256,36 +235,13 @@ internal class DiagnosticsServer(private val context: Context, private val ports
         put("error", JSONObject().put("code", code).put("message", message))
     }
 
-    private fun readLine(input: BufferedInputStream): String? {
-        val out = StringBuilder()
-        while (out.length < 4096) {
-            val b = input.read()
-            if (b < 0) return if (out.isEmpty()) null else out.toString()
-            if (b == '\n'.code) return out.toString().trimEnd('\r')
-            out.append(b.toChar())
-        }
-        return out.toString()
-    }
-
     private fun respondEmpty(out: OutputStream, code: Int) {
         val reason = if (code == 202) "Accepted" else "No Content"
         out.write("HTTP/1.1 $code $reason\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray(Charsets.US_ASCII))
         out.flush()
     }
 
-    private fun respond(out: OutputStream, code: Int, type: String, body: String) = respond(out, code, type, body.toByteArray(Charsets.UTF_8))
-
-    private fun respond(out: OutputStream, code: Int, type: String, body: ByteArray) {
-        val reason = when (code) { 200 -> "OK"; 400 -> "Bad Request"; 404 -> "Not Found"; 405 -> "Method Not Allowed"; 409 -> "Conflict"; 500 -> "Internal Server Error"; else -> "Error" }
-        val head = "HTTP/1.1 $code $reason\r\nContent-Type: $type\r\nContent-Length: ${body.size}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
-        out.write(head.toByteArray(Charsets.US_ASCII))
-        out.write(body)
-        out.flush()
-    }
-
     private companion object {
-        const val TEXT = "text/plain; charset=utf-8"
-        const val JSON = "application/json; charset=utf-8"
         const val MAX_PUSH_BYTES = 250L * 1024 * 1024
     }
 }

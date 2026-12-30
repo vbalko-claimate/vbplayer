@@ -205,6 +205,8 @@ Spis Meridian|2026|1|8|49|desert|crime,thriller|7.2|Archivářka najde vlastní 
         library: () => ({ observe(cb) { let live = true; const f = (v) => live && cb(clone(v)); wait(260).then(() => { if (!live) return; libSubs.add(f); f(ok(lib())); }); return () => { live = false; libSubs.delete(f); }; } }),
         setWatchlisted: (id, wanted) => local(60, () => { const t = find(id); if (!t) return fail('NOT_FOUND'); t.watchlisted = wanted; emitLib(); return ok(null); }),
         removeFromHistory: (id) => local(60, () => { const t = find(id); if (!t) return fail('NOT_FOUND'); const sid = t.kind === 'SERIES' ? id : t.episode?.seriesId; (sid ? eps(sid) : [t]).forEach((x) => { x.progress = { type: 'None' }; delete x.touched; }); emitLib(); return ok(null); }),
+        backup: () => local(60, () => ok(JSON.stringify({ vbplayer: 1, data: all().concat(db.series.flatMap((x) => eps(x.id))).filter((x) => x.watchlisted || x.progress.type !== 'None').map((x) => ({ id: x.id, watchlisted: !!x.watchlisted, progress: x.progress, touched: x.touched })) }))),
+        restore: (text) => local(60, () => { let b; try { b = JSON.parse(text); } catch { /* není to záloha */ } if (b?.vbplayer !== 1 || !Array.isArray(b.data)) return fail('UNSUPPORTED'); b.data.forEach((x) => { const t = find(x.id); if (!t) return; t.watchlisted ||= x.watchlisted; if (t.progress.type === 'None') { t.progress = x.progress; if (x.touched) t.touched = x.touched; } }); emitLib(); return ok(null); }),
         clearHistory: () => local(60, () => { [...db.movies, ...db.series.flatMap((x) => eps(x.id))].forEach((x) => { x.progress = { type: 'None' }; delete x.touched; }); emitLib(); return ok(null); }),
       },
       playback: {

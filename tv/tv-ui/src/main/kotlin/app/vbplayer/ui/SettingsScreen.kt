@@ -52,8 +52,11 @@ private class Choices(val title: String, val back: FocusRequester, val options: 
 @Composable
 internal fun SettingsScreen(backend: TvBackend, homeRow: HomeRow?, ota: OtaManager, onUpdateFound: (OtaUpdate) -> Unit) {
     var advanced by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
     var returned by remember { mutableStateOf(false) }
+    var savedBefore by remember { mutableStateOf(false) }
     if (advanced) { BackHandler { advanced = false; returned = true }; return AdvancedSettings(backend.sourceSettings, ota, onUpdateFound) }
+    if (saving) { val back = { saving = false; savedBefore = true }; BackHandler(onBack = back); return BackupScreen(backend.library, back) }
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -66,6 +69,7 @@ internal fun SettingsScreen(backend: TvBackend, homeRow: HomeRow?, ota: OtaManag
     var checking by remember { mutableStateOf(false) }
     val first = remember { FocusRequester() }
     val more = remember { FocusRequester() }
+    val backup = remember { FocusRequester() }
     fun save(value: PlaybackPreferences) { scope.launch { backend.preferences.update(value) } }
 
     // První řádek závisí na tom, co zdroj umí. Nad ním je nadpis, proto se s ním odjede až nahoru.
@@ -73,7 +77,7 @@ internal fun SettingsScreen(backend: TvBackend, homeRow: HomeRow?, ota: OtaManag
     val top = remember(caps) { listOf(Capability.QUALITY_SELECTION, Capability.AUDIO_TRACKS, Capability.SUBTITLES).firstOrNull { it in caps } }
     fun lead(c: Capability?) = if (c == top) Modifier.focusRequester(first).onFocusChanged { if (it.isFocused && Pointer.keys) scope.launch { scroll.animateScrollTo(0) } } else Modifier
 
-    LaunchedEffect(Unit) { (if (returned) more else first).requestWhenReady() }
+    LaunchedEffect(Unit) { (if (savedBefore) backup else if (returned) more else first).requestWhenReady(); savedBefore = false; returned = false }
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(start = Vb.left, end = Vb.edge, top = Vb.top, bottom = 40.dp).width(600.dp)) {
@@ -101,6 +105,7 @@ internal fun SettingsScreen(backend: TvBackend, homeRow: HomeRow?, ota: OtaManag
             }
 
             Head("Data v této televizi")
+            SettingRow("Záloha historie a Chci vidět", "Přes telefon", Modifier.focusRequester(backup)) { saving = true }
             // Smazat jde jen druhým stiskem, vrátit se to nedá.
             SettingRow(if (sure) "Opravdu vymazat historii?" else "Vymazat historii", if (sure) "Potvrďte OK" else "", Modifier.onFocusChanged { if (!it.isFocused) sure = false }) {
                 if (!sure) sure = true else { sure = false; scope.launch { said = Triple("history", if (backend.library.clearHistory() is Outcome.Ok) "Historie vymazána. Chci vidět zůstalo." else "Historii se nepodařilo vymazat.", false) } }

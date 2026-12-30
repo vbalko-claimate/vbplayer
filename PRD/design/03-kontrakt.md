@@ -58,6 +58,8 @@ Přihlašovací údaje ke zdroji se ukládají šifrovaně přes Android Keystor
 - Skončené předplatné hlásí adaptér jako `SUBSCRIPTION_EXPIRED`, rozhraní dostane `SUBSCRIPTION_ENDED`. Musí ho rozlišit od špatného hesla i od výpadku. Když to zdroj nepozná, přehrávač přihlášenému divákovi předplatné aspoň připomene.
 - Výzva `AUTH_REQUIRED` vede rovnou na přihlášení a po něm se akce sama zopakuje. Účet jde spravovat i z Nastavení.
 - Knihovna (`LibraryPort`) a odhlášení fungují i bez sítě a při výpadku zdroje. Domů bez sítě ukáže důvod, Můj seznam jde otevřít dál.
+- `backup` a `restore` přenášejí historii, pokračování a Chci vidět jako text. Obnovení nic nesmaže, u stejného titulu platí novější záznam. Cizí soubor vrátí `UNSUPPORTED`. Účet ani nastavení v záloze nejsou.
+- `TitleCard.newEpisode` hlásí, že sledovanému seriálu přibyl díl. Zjišťuje se nejvýš jednou za půl dne a zmizí, jakmile divák seriál otevře nebo pustí.
 - `clearHistory` nechá Chci vidět, `clearCache` se knihovny netýká.
 - Historie, oblíbené, nastavení a cache jsou lokální. Po odinstalování nebo vymazání dat aplikace zmizí.
 

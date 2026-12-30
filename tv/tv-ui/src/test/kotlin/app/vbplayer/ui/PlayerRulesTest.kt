@@ -2,6 +2,9 @@ package app.vbplayer.ui
 
 import app.vbplayer.contract.*
 import app.vbplayer.contract.ErrorCode
+import app.vbplayer.contract.Language
+import app.vbplayer.contract.Quality
+import app.vbplayer.contract.Variant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -121,4 +124,33 @@ class PlayerRulesTest {
         assertEquals(messageFor(ErrorCode.SERVICE_DOWN), playbackMessage(ErrorCode.SERVICE_DOWN, signedIn = false))
         assertEquals(messageFor(ErrorCode.OFFLINE), playbackMessage(ErrorCode.OFFLINE, signedIn = true))
     }
+
+    @Test fun `sekani se pozna podle trech zadrhnuti nebo dlouheho cekani`() {
+        val w = StallWatch()
+        w.stalled(0); w.stalled(60_000); w.tick(60_500, false); assertEquals(false, w.slow)
+        w.stalled(120_000); w.tick(120_500, false); assertTrue(w.slow)
+        w.tick(141_000, false); assertEquals("po klidu zmizí", false, w.slow)
+        w.stalled(200_000); w.stalled(400_000); w.stalled(600_000); w.tick(600_500, false); assertEquals("daleko od sebe", false, w.slow)
+        w.restart(); w.tick(0, true); w.tick(11_000, true); assertEquals(false, w.slow)
+        w.jumped(); w.tick(12_500, true); assertEquals("posun čekání nuluje", false, w.slow)
+        w.tick(24_500, true); assertTrue(w.slow)
+    }
+
+    @Test fun `nizsi kvalita zustane ve stejnem jazyce`() {
+        val cs = Language("cs"); val en = Language("en")
+        val all = listOf(Variant("a", cs, Quality.FHD), Variant("b", en, Quality.HD), Variant("c", cs, Quality.SD), Variant("d", en, Quality.FHD), Variant("e", cs, null, "?"))
+        assertEquals("c", lighterVariant(all, "a")?.id); assertEquals("b", lighterVariant(all, "d")?.id)
+        assertEquals(null, lighterVariant(all, "c")); assertEquals(null, lighterVariant(all, "e"))
+        assertEquals("strop", null, lighterVariant(all, "b", Quality.HD)); assertEquals("b", lighterVariant(all, "d", Quality.HD)?.id)
+    }
+
+    @Test fun `casovac prezije dalsi titul, dokud nevyprsi`() {
+        val m = PlayerMemory(); assertEquals("Více", moreLabel(m, 0))
+        m.speed = 1.25f; assertEquals("Více: 1,25×", moreLabel(m, 0))
+        m.sleepAt = 1_800_000; assertEquals("Více: 30 min", moreLabel(m, 0)); assertEquals("Více: 1 min", moreLabel(m, 1_799_000))
+        m.fresh(1_000); assertEquals(1_800_000L, m.sleepAt); m.fresh(1_800_000); assertEquals(null, m.sleepAt)
+        m.sleepAfter = true; m.fresh(0); assertEquals(false, m.sleepAfter)
+    }
+
+    @Test fun `posun titulku se pise cesky`() = assertEquals(listOf("žádný", "0,5 s později", "1,5 s dřív"), listOf(0L, 500L, -1_500L).map(::shiftName))
 }

@@ -82,6 +82,12 @@ Klávesnice vlevo, výsledky vpravo, jako v prototypu.
 - Hotovo: **další díl sám od sebe**. Nabídka se ukáže půl minuty před koncem, odpočítává do skutečného konce a teprve tam přepne, protože zdroje začátek titulků neuvádějí. Po třech dílech bez jediného stisku se zeptá „Ještě se díváte?“ a čeká. Vypíná se v Nastavení.
 - Hotovo: **rychlost** 0,75× až 2×. Platí i pro další díl, u jiného titulu se vrátí na normální.
 - Hotovo: **obraz při posunu**. Při podržení šipky nebo tažení po ose ukazuje přehrávač místo, kam divák míří. Samostatné náhledy by potřebovaly druhý dekodér, který malá televize nemá. Jednotlivé stisky dál skočí jednou, na konci.
+- Hotovo: **z dílu na seriál**. Tlačítko Seriál v přehrávači otevře stránku seriálu s výběrem na dílu, který je na řadě. Zpět z ní vede tam, odkud divák díl pustil.
+- Hotovo: **sekání videa**. Po třetím zadrhnutí během pěti minut nebo po 12 s čekání přehrávač řekne, že se video nestíhá načítat, a nabídne nejbližší nižší kvalitu ve stejném jazyce. Ta platí i pro další díl. Odmítnutí platí do konce titulu. Když nižší kvalita není, poradí zkontrolovat Wi-Fi a přihlášenému i předplatné. Jestli je pomalá síť, nebo zdroj, přehrávač nepozná.
+- Hotovo: **nové díly**. Karta seriálu, který divák sleduje nebo má v Chci vidět, dostane štítek „Nový díl“. Dokoukaný seriál se s ním vrátí do Pokračovat ve sledování.
+- Hotovo: **velikost a posun titulků** v panelu Titulky. Velikost platí všude, posun po 0,5 s jen pro spuštěný titul.
+- Hotovo: **časovač vypnutí** v přehrávači pod Více: po tomto dílu, za 30, 60 nebo 90 minut. Na tlačítku je vidět, kolik zbývá.
+- Hotovo: **záloha historie a Chci vidět** v Nastavení. Televize ukáže QR kód, v telefonu se záloha stáhne nebo nahraje zpátky. Stránka běží jen s otevřenou obrazovkou a na adrese s náhodným klíčem.
 - Hotovo: **Nastavení pro diváka**: kvalita, jazyk zvuku, titulky, další díl, barva, řada na ploše televize a mazání dat. Adresy zdroje a aktualizací jsou pod Pokročilé.
 - Hotovo: řada **Doporučeno pro vás** na konci Domů: nejlépe hodnocené z žánru, který má divák v historii a Chci vidět nejčastěji (aspoň dva tituly). Počítá se jen v televizi.
 - Hotovo: **rozkoukané na domovské obrazovce televize** a ohlášení přehrávání systému (`MediaSession`). Google TV ji ukáže jen aplikacím, které Google schválil, na Chromecastu proto není a přepínač v Nastavení se tam neukazuje.

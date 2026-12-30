@@ -38,6 +38,7 @@ import app.vbplayer.contract.PlaybackSession
 import app.vbplayer.contract.StartAt
 import app.vbplayer.contract.TitleCard
 import app.vbplayer.contract.TitleId
+import app.vbplayer.contract.Variant
 import app.vbplayer.contract.VbLog
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
@@ -95,13 +96,21 @@ internal class PlayerController(
     var subtitle by mutableStateOf<TrackChoice?>(null); private set
     /** Vybrané titulky se nestáhly. Film hraje dál bez nich. */
     var subtitleFailed by mutableStateOf(false); private set
+    /** O kolik později se titulky ukazují. Jen pro tenhle titul, u dalšího může sedět všechno. */
+    var subtitleShift by mutableLongStateOf(0); private set
     var cues by mutableStateOf<List<Cue>>(emptyList()); private set
     /** Zvukové stopy uvnitř souboru. Varianty zdroje jsou v session. */
     var audioTracks by mutableStateOf<List<TrackChoice>>(emptyList()); private set
     var audioTrack by mutableStateOf<TrackChoice?>(null); private set
 
+    /** Video se nestíhá načítat. */
+    var slow by mutableStateOf(false); private set
+    /** Na co přejít, aby se nesekalo. null = nic lehčího není. */
+    val lighter by derivedStateOf { session?.let { lighterVariant(it.variants, it.selectedVariantId) } }
+
     private val http = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true)
-    val player: ExoPlayer = ExoPlayer.Builder(context)
+    private val renderers = ShiftingRenderers(context)
+    val player: ExoPlayer = ExoPlayer.Builder(context, renderers)
         .setMediaSourceFactory(DefaultMediaSourceFactory(context).setDataSourceFactory(http))
         .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
         .setHandleAudioBecomingNoisy(true)
@@ -121,14 +130,23 @@ internal class PlayerController(
     /** Kde se hrálo, než posun začal ukazovat jiná místa. null = obraz se nehnul. */
     private var origin: Long? = null
     private var previewedAt = 0L
+    private val stalls = StallWatch()
+    private var lastState = Player.STATE_IDLE
+    private var jumped = false
 
     init {
         player.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 waiting = state == Player.STATE_BUFFERING
+                if (waiting && lastState == Player.STATE_READY && player.playWhenReady && !jumped) stalls.stalled(SystemClock.elapsedRealtime())
+                if (state == Player.STATE_READY) jumped = false
+                lastState = state
                 if (state == Player.STATE_ENDED) { finish(PlaybackEvent.Completed(duration)); ended = true }
             }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { playing = playWhenReady; if (!playWhenReady) savePosition() }
+            override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
+                if (reason == Player.DISCONTINUITY_REASON_SEEK) { jumped = true; stalls.jumped() }
+            }
             override fun onTracksChanged(tracks: Tracks) = readTracks(tracks)
             override fun onCues(cueGroup: CueGroup) { cues = cueGroup.cues; if (cues.isNotEmpty()) subtitleFailed = false }
             override fun onPlayerError(e: PlaybackException) = failed(e)
@@ -151,26 +169,36 @@ internal class PlayerController(
                 delay(500)
                 refreshClock()
                 val now = SystemClock.elapsedRealtime()
+                // Bez sítě o tom řekne chyba, nižší kvalita by nepomohla.
+                stalls.tick(now, waiting && player.playWhenReady && target == null && session != null && error == null && online())
+                if (stalls.slow && !slow) VbLog.w("Player", "slow stream: ${player.videoSize.width}x${player.videoSize.height}, buffered=${player.totalBufferedDuration} ms")
+                slow = stalls.slow
                 if (player.isPlaying && now - saved >= 30_000) { saved = now; savePosition() }
             }
         }
     }
 
     fun open(title: TitleId, start: StartAt) {
-        id = title; begin = start; error = null; ended = false; waiting = true; openedAt = SystemClock.elapsedRealtime(); firstFrame = false
+        id = title; begin = start; error = null; ended = false; waiting = true; openedAt = SystemClock.elapsedRealtime(); firstFrame = false; stalls.restart(); slow = false
         scope.launch {
             when (val o = port.open(title, start)) {
                 is Outcome.Failed -> fail(o.error.code)
-                is Outcome.Ok -> { load(o.value, o.value.startPositionMs); player.setPlaybackSpeed(memory.speed); player.play(); port.report(o.value.id, PlaybackEvent.Started(position)) }
+                is Outcome.Ok -> { load(capped(o.value), o.value.startPositionMs); player.setPlaybackSpeed(memory.speed); player.play(); port.report(o.value.id, PlaybackEvent.Started(position)) }
             }
         }
+    }
+
+    /** Po přechodu na nižší kvalitu v ní začne i další díl. */
+    private suspend fun capped(s: PlaybackSession): PlaybackSession {
+        val v = memory.ceiling?.let { lighterVariant(s.variants, s.selectedVariantId, it) } ?: return s
+        return (port.selectVariant(s.id, v.id) as? Outcome.Ok)?.value ?: s
     }
 
     /** „Od začátku“ platí i pro další pokus. Pozice se ukládá až od 10 s, do té doby je v historii ta stará. */
     fun retry() { id?.let { open(it, if (begin == StartAt.BEGINNING && position < 10_000) begin else StartAt.RESUME) } }
 
     private fun load(s: PlaybackSession, at: Long) {
-        session = s; next = s.next
+        session = s; next = s.next; jumped = true
         http.setDefaultRequestProperties(s.source.headers)
         cues = emptyList(); subtitleFailed = false
         // Titulky zapne až readTracks, dřív se neví, které film má.
@@ -210,12 +238,15 @@ internal class PlayerController(
         show(choice)
     }
 
+    fun shiftSubtitles(ms: Long) { subtitleShift = ms.coerceIn(-10_000, 10_000); renderers.shiftMs = subtitleShift }
+
     fun chooseAudio(choice: TrackChoice) = override(C.TRACK_TYPE_AUDIO, choice.override)
 
     /** Jiný dabing nebo kvalita od zdroje. Hraje se dál od stejného místa. */
     fun chooseVariant(id: String) {
         val s = session ?: return
         if (id == s.selectedVariantId) return
+        memory.ceiling = null; stalls.restart(); slow = false
         val at = player.currentPosition
         savePosition()
         waiting = true
@@ -230,6 +261,8 @@ internal class PlayerController(
             }
         }
     }
+
+    fun chooseLighter(v: Variant) { chooseVariant(v.id); memory.ceiling = v.quality }
 
     fun chooseSpeed(value: Float) { memory.speed = value; player.setPlaybackSpeed(value) }
 

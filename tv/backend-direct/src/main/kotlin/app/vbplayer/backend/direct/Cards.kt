@@ -55,6 +55,7 @@ internal fun StoredCard.toCard() = TitleCard(
 /** Doplní, co o titulu ví jen tato televize. */
 internal fun TitleCard.with(local: LocalState) = copy(
     progress = local.watched[id.raw]?.let { if (it.finished) Progress.Finished else Progress.Partial(it.positionMs, it.durationMs) } ?: Progress.None,
+    newEpisode = local.episodes[episode?.seriesId?.raw ?: id.raw]?.fresh == true,
     watchlisted = kind != TitleKind.EPISODE && local.watchlist.any { it.id == id.raw },
 )
 

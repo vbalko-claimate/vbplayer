@@ -46,6 +46,14 @@ internal data class Watched(val card: StoredCard, val positionMs: Long, val dura
 @Serializable
 internal data class UpNext(val card: StoredCard, val at: Long, val pending: Boolean = false)
 
+/** Poslední známý díl seriálu. [fresh] = přibyl od chvíle, kdy se divák díval naposledy. [at] = kdy se to zjišťovalo. */
+@Serializable
+internal data class LastEpisode(val season: Int, val number: Int, val at: Long, val fresh: Boolean = false)
+
+/** Soubor zálohy. Podle [vbplayer] se pozná, že jde o ni. */
+@Serializable
+internal data class Backup(val vbplayer: Int, val data: LocalState)
+
 @Serializable
 internal data class StoredPreferences(val maxQuality: String, val audioOrder: List<String>, val subtitlesWhenForeign: Boolean, val autoplayNext: Boolean)
 
@@ -57,6 +65,8 @@ internal data class LocalState(
     /** Od nejnovějšího. */
     val watchlist: List<StoredCard> = emptyList(),
     val preferences: StoredPreferences? = null,
+    /** Klíč je id seriálu. */
+    val episodes: Map<String, LastEpisode> = emptyMap(),
 )
 
 /**

@@ -17,17 +17,24 @@ internal enum class Accent(val label: String, val color: Color) {
     PINK("Růžová", Color(0xFFFF6FA8)),
 }
 
+/** Písmo titulků. */
+internal enum class SubtitleSize(val label: String, val sp: Int) { SMALL("Menší", 21), NORMAL("Normální", 26), LARGE("Větší", 33), HUGE("Největší", 42) }
+
 /** Vzhled aplikace v této televizi. */
 internal object Look {
     private var prefs: SharedPreferences? = null
     var accent by mutableStateOf(Accent.ORANGE)
+        private set
+    var subtitles by mutableStateOf(SubtitleSize.NORMAL)
         private set
 
     fun load(context: Context) {
         if (prefs != null) return
         prefs = context.applicationContext.getSharedPreferences("vbplayer.look", Context.MODE_PRIVATE)
         accent = Accent.entries.find { it.name == prefs?.getString("accent", null) } ?: Accent.ORANGE
+        subtitles = SubtitleSize.entries.find { it.name == prefs?.getString("subtitles", null) } ?: SubtitleSize.NORMAL
     }
 
     fun choose(value: Accent) { accent = value; prefs?.edit()?.putString("accent", value.name)?.apply() }
+    fun choose(value: SubtitleSize) { subtitles = value; prefs?.edit()?.putString("subtitles", value.name)?.apply() }
 }

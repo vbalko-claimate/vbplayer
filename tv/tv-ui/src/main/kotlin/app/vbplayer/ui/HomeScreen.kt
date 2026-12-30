@@ -201,6 +201,7 @@ internal fun Card(t: TitleCard, wide: Boolean, modifier: Modifier, onFocus: () -
             Box(Modifier.fillMaxSize()) {
                 val art = if (wide) t.art.still ?: t.art.backdrop ?: t.art.poster else t.art.poster
                 Cover(art, label)
+                if (t.newEpisode) Line("Nový díl", Vb.t14.copy(color = Vb.onInk, fontWeight = FontWeight.Bold), Modifier.align(Alignment.TopStart).padding(8.dp).background(Vb.accent, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 2.dp))
                 val part = fraction(t)
                 if (part != null) Box(Modifier.align(Alignment.BottomStart).padding(8.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = .35f))) {
                     Box(Modifier.fillMaxWidth(part).height(4.dp).background(Vb.accent))

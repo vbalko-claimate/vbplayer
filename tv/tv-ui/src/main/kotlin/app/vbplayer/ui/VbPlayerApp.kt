@@ -79,7 +79,7 @@ private fun Screens(backend: TvBackend, online: () -> Boolean, homeRow: HomeRow?
         }
     }
 
-    val play: (TitleCard, StartAt) -> Unit = { card, start -> player.speed = 1f; player.autoRuns = 0; playing = card to start }
+    val play: (TitleCard, StartAt) -> Unit = { card, start -> player.fresh(SystemClock.elapsedRealtime()); playing = card to start }
     val open: (TitleCard) -> Unit = { details += DetailMemory(it) }
 
     // Titul vybraný na domovské obrazovce televize se rovnou pustí. Co už rozkoukané není, to se jen otevře.
@@ -115,7 +115,12 @@ private fun Screens(backend: TvBackend, online: () -> Boolean, homeRow: HomeRow?
         if (now != null) key(now.first.id) { PlayerScreen(backend.playback, now.first, now.second, online, player, prefs.autoplayNext, account is SessionState.SignedIn, onNext = { card, auto ->
             player.autoRuns = if (auto) player.autoRuns + 1 else 0
             playing = card to StartAt.RESUME
-        }) { playing = null } }
+        }, onSeries = now.first.episode?.let { e -> {
+            // Stránka seriálu může být otevřená už pod přehrávačem. Výběr na ní začne na dílu, který je teď na řadě.
+            val under = details.lastOrNull()
+            if (under?.id == e.seriesId) under.spot = null else open(now.first)
+            playing = null
+        } }) { playing = null } }
         else if (detail != null) key(detail) { DetailScreen(detail, backend, play, open) { details.removeAt(details.lastIndex) } }
         else {
             Box(Modifier.fillMaxSize().focusRequester(content).focusRestorer().focusGroup()) {

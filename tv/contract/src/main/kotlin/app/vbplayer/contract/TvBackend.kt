@@ -104,6 +104,7 @@ data class TitleCard(
     val episode: EpisodeRef? = null,      // povinné právě tehdy, když kind == EPISODE
     val progress: Progress = Progress.None,
     val watchlisted: Boolean? = null,     // null = backend nemá WATCHLIST
+    val newEpisode: Boolean = false,      // sledovanému seriálu přibyl díl a divák ho ještě neotevřel
     val reason: String? = null,           // „Protože sledujete krimi“
 )
 
@@ -216,6 +217,10 @@ interface LibraryPort {
     suspend fun removeFromHistory(id: TitleId): Outcome<Unit>
     /** Zapomene všechno rozkoukané i dokoukané. Chci vidět zůstane. */
     suspend fun clearHistory(): Outcome<Unit>
+    /** Historie, pokračování a Chci vidět jako text k uložení jinam. Účet, hesla ani nastavení v něm nejsou. */
+    suspend fun backup(): Outcome<String>
+    /** Přidá zálohu k tomu, co v zařízení je; u stejného titulu platí novější. UNSUPPORTED = není to záloha. */
+    suspend fun restore(backup: String): Outcome<Unit>
 }
 
 /** [finished]: dokoukané filmy a celé seriály, ne jednotlivé díly. */

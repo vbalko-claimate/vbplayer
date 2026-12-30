@@ -1,5 +1,6 @@
 package app.vbplayer.ui
 
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
@@ -42,6 +43,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -92,17 +94,20 @@ import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 
-private enum class Panel(val title: String) { SUBTITLES("Titulky"), SOUND("Zvuk a kvalita"), SPEED("Rychlost") }
+private enum class Panel(val title: String) { SUBTITLES("Titulky"), SOUND("Zvuk a kvalita"), MORE("Rychlost a časovač") }
+
+private val SLEEP_MINUTES = listOf(30, 60, 90)
 
 private val SPEEDS = listOf(.75f, 1f, 1.25f, 1.5f, 2f)
 internal fun speedName(v: Float) = (if (v % 1f == 0f) "${v.toInt()}" else "$v".replace('.', ',')) + "×"
 private class PlayerButton(val label: String, val run: () -> Unit)
-private class Choice(val label: String, val selected: Boolean, val section: String? = null, val run: () -> Unit)
+private class Choice(val label: String, val selected: Boolean, val section: String? = null, /** Panel zůstane otevřený, volba se dá opakovat. */ val stay: Boolean = false, val run: () -> Unit)
 
 @OptIn(UnstableApi::class)
 @Composable
-internal fun PlayerScreen(port: PlaybackPort, title: TitleCard, start: StartAt, online: () -> Boolean, memory: PlayerMemory, autoplay: Boolean, signedIn: Boolean, onNext: (card: TitleCard, auto: Boolean) -> Unit, onExit: () -> Unit) {
+internal fun PlayerScreen(port: PlaybackPort, title: TitleCard, start: StartAt, online: () -> Boolean, memory: PlayerMemory, autoplay: Boolean, signedIn: Boolean, onNext: (card: TitleCard, auto: Boolean) -> Unit, onSeries: (() -> Unit)?, onExit: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val follow by rememberUpdatedState(onNext)
@@ -132,19 +137,42 @@ internal fun PlayerScreen(port: PlaybackPort, title: TitleCard, start: StartAt, 
     val ask = remember(offer != null) { memory.autoRuns >= 3 }
     var offerIndex by remember(offer != null) { mutableIntStateOf(0) }
     val offerButtons = if (offer == null) emptyList() else listOf(
-        PlayerButton(if (autoplay && !ask && !c.ended) "Pustit (${((c.duration - c.position).coerceAtLeast(0) / memory.speed / 1000).toInt()})" else "Pustit") { onNext(offer, false) },
+        PlayerButton(if (autoplay && !ask && !memory.sleepAfter && !c.ended) "Pustit (${((c.duration - c.position).coerceAtLeast(0) / memory.speed / 1000).toInt()})" else "Pustit") { onNext(offer, false) },
         if (c.ended) PlayerButton("Zavřít", onExit) else PlayerButton("Nechat doběhnout") { declined = true },
     )
+    /** Časovač právě zastavil film. */
+    var slept by remember { mutableStateOf(false) }
+    LaunchedEffect(memory.sleepAt) {
+        val at = memory.sleepAt ?: return@LaunchedEffect
+        delay(at - SystemClock.elapsedRealtime())
+        snapshotFlow { c.session != null }.first { it }
+        c.pause(); slept = true; memory.sleepAt = null
+    }
+    LaunchedEffect(c.playing) { if (c.playing) slept = false }
+    var clock by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    LaunchedEffect(memory.sleepAt) { while (memory.sleepAt != null) { clock = SystemClock.elapsedRealtime(); delay(5_000) } }
+
+    // Sekání: nabídne se lehčí kvalita. Odmítnutí platí pro celý titul.
+    var keepQuality by remember { mutableStateOf(false) }
+    val lighter = c.lighter?.takeIf { c.slow && !keepQuality && offer == null && panel == null && !controlsFocused && c.target == null }
+    var lighterIndex by remember(lighter != null) { mutableIntStateOf(0) }
+    val lighterButtons = if (lighter == null) emptyList() else listOf(
+        PlayerButton("Přepnout na " + lighter.quality?.let(::qualityName)) { c.chooseLighter(lighter) },
+        PlayerButton("Nechat tak") { keepQuality = true },
+    )
+    val card = offer != null || lighter != null
     LaunchedEffect(c.ended) {
         if (!c.ended) return@LaunchedEffect
         panel = null
         val n = c.next
-        if (n == null || declined) onExit() else if (autoplay && !ask) onNext(n, true)
+        if (memory.sleepAfter) { memory.sleepAfter = false; onExit() }
+        else if (n == null || declined) onExit() else if (autoplay && !ask) onNext(n, true)
     }
 
     BackHandler {
         when {
             offer != null -> if (c.ended) onExit() else declined = true
+            lighter != null -> keepQuality = true
             panel != null -> panel = null
             controlsFocused -> { controlsFocused = false; controls = true }
             c.target != null -> c.cancelSeek()
@@ -167,12 +195,23 @@ internal fun PlayerScreen(port: PlaybackPort, title: TitleCard, start: StartAt, 
 
     val choices = when (panel) {
         Panel.SUBTITLES -> listOf(Choice("Vypnuté", c.subtitle == null) { c.chooseSubtitle(null) }) +
-            c.subtitles.map { t -> Choice(t.label, t.id == c.subtitle?.id && t.label == c.subtitle?.label) { c.chooseSubtitle(t) } }
+            c.subtitles.map { t -> Choice(t.label, t.id == c.subtitle?.id && t.label == c.subtitle?.label) { c.chooseSubtitle(t) } } +
+            if (c.subtitles.isEmpty()) emptyList() else {
+                val shift = "Posun: " + shiftName(c.subtitleShift)
+                SubtitleSize.entries.map { s -> Choice(s.label, s == Look.subtitles, "Velikost", stay = true) { Look.choose(s) } } + listOf(
+                    Choice("O 0,5 s dřív", false, shift, stay = true) { c.shiftSubtitles(c.subtitleShift - 500) },
+                    Choice("O 0,5 s později", false, shift, stay = true) { c.shiftSubtitles(c.subtitleShift + 500) },
+                    Choice("Bez posunu", c.subtitleShift == 0L, shift, stay = true) { c.shiftSubtitles(0) },
+                )
+            }
         Panel.SOUND -> soundChoices(c) + listOf(
             Choice("Celý obraz", !zoomed, "Obraz") { zoomed = false },
             Choice("Vyplnit obrazovku, okraje se oříznou", zoomed, "Obraz") { zoomed = true },
         )
-        Panel.SPEED -> SPEEDS.map { v -> Choice(if (v == 1f) "Normální" else speedName(v), v == memory.speed) { c.chooseSpeed(v) } }
+        Panel.MORE -> SPEEDS.map { v -> Choice(if (v == 1f) "Normální" else speedName(v), v == memory.speed, "Rychlost") { c.chooseSpeed(v) } } +
+            Choice("Vypnutý", memory.sleepAt == null && !memory.sleepAfter, SLEEP) { memory.sleepAt = null; memory.sleepAfter = false } +
+            Choice(if (title.episode != null) "Po tomto dílu" else "Po tomto filmu", memory.sleepAfter, SLEEP) { memory.sleepAt = null; memory.sleepAfter = true } +
+            SLEEP_MINUTES.map { m -> Choice("Za $m minut", false, SLEEP) { memory.sleepAfter = false; memory.sleepAt = SystemClock.elapsedRealtime() + m * 60_000L } }
         null -> emptyList()
     }
     fun show(p: Panel) { panel = p }
@@ -182,8 +221,9 @@ internal fun PlayerScreen(port: PlaybackPort, title: TitleCard, start: StartAt, 
         PlayerButton("Zpět", onExit),
         PlayerButton("Titulky: " + (c.subtitle?.label?.let { if (c.subtitleFailed) "nejdou načíst" else it } ?: if (c.subtitles.isEmpty()) "nejsou" else "vypnuté")) { show(Panel.SUBTITLES) },
         PlayerButton("Zvuk a kvalita") { show(Panel.SOUND) },
-        PlayerButton(if (memory.speed == 1f) "Rychlost" else "Rychlost " + speedName(memory.speed)) { show(Panel.SPEED) },
+        PlayerButton(moreLabel(memory, clock)) { show(Panel.MORE) },
         c.next?.let { next -> PlayerButton("Další díl") { onNext(next, false) } },
+        onSeries?.let { PlayerButton("Seriál", it) },
         PlayerButton("Od začátku") { c.restart(); controlsFocused = false },
     )
 
@@ -191,11 +231,11 @@ internal fun PlayerScreen(port: PlaybackPort, title: TitleCard, start: StartAt, 
         // Zpět řeší BackHandler. Nesmí předtím ukázat ovládání, jinak by ho jen schoval.
         if (e.key == Key.Back) return false
         val held = e.nativeKeyEvent.repeatCount > 0
-        if (offer != null) {
+        if (card) {
             if (e.type == KeyEventType.KeyDown) when (e.key) {
-                Key.DirectionLeft -> offerIndex = 0
-                Key.DirectionRight -> offerIndex = 1
-                Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> if (!held) { memory.autoRuns = 0; offerButtons[offerIndex].run() }
+                Key.DirectionLeft -> if (offer != null) offerIndex = 0 else lighterIndex = 0
+                Key.DirectionRight -> if (offer != null) offerIndex = 1 else lighterIndex = 1
+                Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> if (!held) { memory.autoRuns = 0; (if (offer != null) offerButtons[offerIndex] else lighterButtons[lighterIndex]).run() }
                 Key.MediaPlayPause, Key.Spacebar -> if (!held) c.togglePlay()
                 Key.MediaPlay -> c.play()
                 Key.MediaPause, Key.MediaStop -> c.pause()
@@ -211,7 +251,7 @@ internal fun PlayerScreen(port: PlaybackPort, title: TitleCard, start: StartAt, 
             when (e.key) {
                 Key.DirectionUp -> choiceIndex = (choiceIndex - 1).coerceAtLeast(0)
                 Key.DirectionDown -> choiceIndex = (choiceIndex + 1).coerceAtMost(choices.lastIndex)
-                Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> if (!held) { choices.getOrNull(choiceIndex)?.run?.invoke(); panel = null }
+                Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> if (!held) choices.getOrNull(choiceIndex)?.let { it.run(); if (!it.stay) panel = null }
                 Key.DirectionLeft, Key.DirectionRight -> Unit
                 else -> return false
             }
@@ -250,7 +290,7 @@ internal fun PlayerScreen(port: PlaybackPort, title: TitleCard, start: StartAt, 
             detectTapGestures {
                 touched++; memory.autoRuns = 0
                 when {
-                    offer != null -> Unit
+                    card -> Unit
                     panel != null -> panel = null
                     Pointer.hand == Hand.MOUSE -> { controls = true; if (c.session != null) c.togglePlay() }
                     else -> { controlsFocused = false; controls = !controls || !c.playing }
@@ -264,19 +304,24 @@ internal fun PlayerScreen(port: PlaybackPort, title: TitleCard, start: StartAt, 
                 scaleX = scale; scaleY = scale
             },
         )
-        AnimatedVisibility(controls && panel == null && offer == null, enter = fadeIn(tween(180)), exit = fadeOut(tween(180))) {
+        AnimatedVisibility(controls && panel == null && !card, enter = fadeIn(tween(180)), exit = fadeOut(tween(180))) {
             Controls(c, title, if (controlsFocused) actionIndex else -1, buttons)
         }
-        Subtitles(c, raised = controls && panel == null && offer == null)
-        if (c.waiting && !c.seeking) Spinner(Modifier.align(Alignment.Center))
-        else if (!c.playing && panel == null && offer == null && !c.seeking && c.session != null && Pointer.keys) Paused(Modifier.align(Alignment.Center))
-        if (!Pointer.keys && controls && panel == null && offer == null && c.session != null) Row(Modifier.align(Alignment.Center), Arrangement.spacedBy(28.dp), Alignment.CenterVertically) {
+        Subtitles(c, raised = controls && panel == null && !card)
+        if (c.waiting && !c.seeking) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+            Spinner()
+            if (c.slow && !card && panel == null) SlowNote(signedIn)
+        }
+        else if (!c.playing && panel == null && !card && !c.seeking && c.session != null && Pointer.keys) Paused(Modifier.align(Alignment.Center))
+        if (slept && panel == null) Line("Časovač zastavil přehrávání", Vb.t20, Modifier.align(Alignment.Center).padding(top = 150.dp).background(Vb.bg.copy(alpha = .8f), RoundedCornerShape(10.dp)).padding(horizontal = 16.dp, vertical = 8.dp))
+        if (!Pointer.keys && controls && panel == null && !card && c.session != null) Row(Modifier.align(Alignment.Center), Arrangement.spacedBy(28.dp), Alignment.CenterVertically) {
             RoundButton("−10 s") { touched++; c.seek(-1, false) }
             Box(Modifier.size(88.dp).tap { touched++; c.togglePlay() }) { if (!c.waiting) { if (c.playing) Playing(Modifier) else Paused(Modifier) } }
             RoundButton("+10 s") { touched++; c.seek(1, false) }
         }
-        panel?.let { ChoicePanel(it.title, if (it == Panel.SUBTITLES && c.subtitles.isEmpty()) "Tenhle titul titulky nemá." else null, choices, choiceIndex, { choiceIndex = it }) { choices.getOrNull(it)?.run?.invoke(); panel = null } }
+        panel?.let { ChoicePanel(it.title, if (it == Panel.SUBTITLES && c.subtitles.isEmpty()) "Tenhle titul titulky nemá." else null, choices, choiceIndex, { choiceIndex = it }) { i -> choices.getOrNull(i)?.let { it.run(); if (!it.stay) panel = null } } }
         offer?.let { NextOffer(it, if (ask) "Ještě se díváte?" else "Následuje", offerButtons, offerIndex, Modifier.align(Alignment.BottomEnd)) }
+        if (lighter != null) SlowOffer(lighterButtons, lighterIndex, Modifier.align(Alignment.BottomEnd))
     }
 }
 
@@ -290,6 +335,34 @@ private fun NextOffer(next: TitleCard, head: String, buttons: List<PlayerButton>
         Box(Modifier.padding(top = 10.dp).fillMaxWidth().height(171.dp)) { Cover(next.art.still ?: next.art.backdrop, next.title) }
         Line(listOfNotNull(episodeName(next), next.episode?.name).joinToString("  ·  "), Vb.t16.copy(color = Vb.ink), Modifier.padding(top = 10.dp, bottom = 12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { buttons.forEachIndexed { i, b -> PlayerAction(b.label, i == focused, b.run) } }
+    }
+
+private const val SLEEP = "Časovač vypnutí"
+
+/** Zapnutý časovač je důležitější než rychlost, obojí by se vedle ostatních tlačítek nevešlo. */
+internal fun moreLabel(memory: PlayerMemory, now: Long): String = when {
+    memory.sleepAfter -> "Více: do konce"
+    memory.sleepAt != null -> "Více: ${((memory.sleepAt!! - now).coerceAtLeast(0) + 59_999) / 60_000} min"
+    memory.speed != 1f -> "Více: ${speedName(memory.speed)}"
+    else -> "Více"
+}
+
+private const val SLOW = "Video se nestíhá načítat"
+
+@Composable
+private fun SlowOffer(buttons: List<PlayerButton>, focused: Int, modifier: Modifier) =
+    Column(modifier.padding(end = Vb.edge, bottom = Vb.top).width(340.dp).background(Vb.surface1.copy(alpha = .96f), RoundedCornerShape(14.dp)).padding(18.dp)) {
+        Line(SLOW, Vb.t20)
+        Line("Připojení nebo zdroj je teď pomalý. V nižší kvalitě by se video mělo sekat méně.", Vb.t16, Modifier.padding(top = 8.dp, bottom = 14.dp), maxLines = 3)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { buttons.forEachIndexed { i, b -> PlayerAction(b.label, i == focused, b.run) } }
+    }
+
+/** Když není na co přepnout, aspoň říct proč se čeká. */
+@Composable
+private fun SlowNote(signedIn: Boolean) =
+    Column(Modifier.padding(top = 18.dp).width(460.dp).background(Vb.bg.copy(alpha = .8f), RoundedCornerShape(14.dp)).padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Line(SLOW, Vb.t20)
+        Line("Zkontrolujte Wi-Fi u televize" + if (signedIn) " a na webu zdroje i své předplatné." else ".", Vb.t16, Modifier.padding(top = 8.dp), maxLines = 2)
     }
 
 @Composable
@@ -354,7 +427,7 @@ private fun BoxScope.ChoicePanel(title: String, note: String?, choices: List<Cho
 /** Titulky kreslíme sami, aby při ukázaném ovládání uhnuly nahoru. */
 @Composable
 private fun BoxScope.Subtitles(c: PlayerController, raised: Boolean) {
-    val style = Vb.t28.copy(fontSize = 26.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp, textAlign = TextAlign.Center, shadow = Shadow(Color.Black, Offset(0f, 2f), 6f))
+    val style = Vb.t28.copy(fontSize = Look.subtitles.sp.sp, lineHeight = (Look.subtitles.sp * 1.3f).sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp, textAlign = TextAlign.Center, shadow = Shadow(Color.Black, Offset(0f, 2f), 6f))
     Column(Modifier.align(Alignment.BottomCenter).padding(start = Vb.edge, end = Vb.edge, bottom = if (raised) 140.dp else 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         c.cues.forEach { cue ->
             val text = cue.text?.toString()?.trim()
@@ -379,7 +452,7 @@ private fun Controls(c: PlayerController, title: TitleCard, focused: Int, button
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (ready) Timeline(c.target ?: c.position, c.duration, c.target != null, c::scrub, c::commitSeek, c::cancelSeek)
             // Při posunu zůstane jen osa. Místo tlačítek zůstane prázdné, aby osa neposkočila.
-            Row(Modifier.height(40.dp).alpha(if (c.target == null) 1f else 0f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.height(40.dp).alpha(if (c.target == null) 1f else 0f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (c.session != null) buttons.forEachIndexed { i, b -> PlayerAction(b.label, i == focused, b.run) }
             }
         }
@@ -395,7 +468,7 @@ private fun PlayerAction(label: String, selected: Boolean, onClick: () -> Unit) 
         Modifier.height(40.dp)
             .background(if (focused) Vb.ink else Vb.surface2.copy(alpha = .9f), RoundedCornerShape(20.dp))
             .hoverable(source).tap(onClick)
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
         Line(label, Vb.t16.copy(color = if (focused) Vb.onInk else Vb.ink, fontWeight = FontWeight.SemiBold), maxLines = 1)

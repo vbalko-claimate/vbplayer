@@ -282,4 +282,37 @@ class DirectBackendTest {
         assertEquals("for-you", b.catalog.home().first().last().id)
         assertEquals(listOf("high", "low"), (b.shelf("for-you") { it is ShelfContent.Ready } as ShelfContent.Ready).items.map { it.id.raw })
     }
+
+    @Test fun `novy dil se ohlasi a dokoukany serial se vrati do pokracovani`() = runTest {
+        val src = Source(); val b = backend(src)
+        b.watch("e3", PlaybackEvent.Completed(1_800_000)); assertTrue(b.lib().inProgress.isEmpty())
+        b.library.setWatchlisted(TitleId("s"), true)
+        time += 100_000_000; src.episodes += SourceEpisode("e4", "Díl 4", "s", 1, 4); src.episodes += SourceEpisode("e5", "Díl 5", "s", 1, 5)
+        val row = b.catalog.home().map { l -> (l.first { it.id == "continue" }.content as? ShelfContent.Ready)?.items }.first { it != null }!!.single()
+        assertEquals("e4", row.id.raw); assertTrue(row.newEpisode); assertTrue(b.lib().watchlist.single().newEpisode)
+        assertEquals("e4", b.catalog.detail(TitleId("s")).ok().primaryPlay?.id?.raw)
+        assertFalse("po otevření už není nový", b.lib().inProgress.single().newEpisode); assertFalse(b.lib().watchlist.single().newEpisode)
+    }
+
+    @Test fun `co televize vidi poprve, neni nove`() {
+        val series = SourceTitle("s", "Seriál", SourceType.SERIES); fun ep(n: Int) = SourceEpisode("e$n", "Díl", "s", 1, n)
+        val start = LocalState(watchlist = listOf(StoredCard("s", "SERIES", "Seriál")))
+        val first = start.noticed(series, listOf(ep(1), ep(2)), 1); assertFalse(first.episodes.getValue("s").fresh)
+        assertFalse(first.noticed(series, listOf(ep(2), ep(1)), 2).episodes.getValue("s").fresh)
+        val grown = first.noticed(series, listOf(ep(1), ep(2), ep(3)), 3); assertTrue(grown.episodes.getValue("s").fresh); assertTrue("nezačatý seriál do pokračování nepatří", grown.upNext.isEmpty())
+        assertTrue("zůstane, dokud ho divák neotevře", grown.noticed(series, listOf(ep(1), ep(2), ep(3)), 4).episodes.getValue("s").fresh)
+        assertFalse(grown.looked("s").episodes.getValue("s").fresh)
+    }
+
+    @Test fun `zaloha se slouci s tim, co v televizi je`() = runTest {
+        val a = backend(); a.watch("m", PlaybackEvent.Position(600_000, 6_000_000)); a.library.setWatchlisted(TitleId("s"), true)
+        val text = a.library.backup().ok(); assertFalse("example.test" in text)
+        val b = backend(store = LocalStore(File(dir, "druha.json"), backgroundScope, UnconfinedTestDispatcher(testScheduler)))
+        b.watch("e1", PlaybackEvent.Position(60_000, 1_800_000)); b.watch("m", PlaybackEvent.Position(900_000, 6_000_000))
+        b.library.restore(text).ok()
+        assertEquals(listOf("m", "e1"), b.lib().inProgress.map { it.id.raw }); assertEquals("novější zůstane", 900_000, (b.lib().inProgress[0].progress as Progress.Partial).positionMs)
+        assertEquals("s", b.lib().watchlist.single().id.raw)
+        for (bad in listOf("", "{}", "[1]", text.replace("SERIES", "NESMYSL"), text.replace("\"vbplayer\":1", "\"vbplayer\":9"))) assertEquals(ErrorCode.UNSUPPORTED, b.library.restore(bad).code())
+        assertEquals(2, b.lib().inProgress.size)
+    }
 }
